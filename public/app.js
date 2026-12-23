@@ -155,6 +155,25 @@
       [196, 293, 392].forEach((f, i) => playTone(f, 0.1 + i * 0.2, 0.35, 'sine', 0.08));
     } else if (action === 'rally_rise') {
       [220, 277, 329, 440, 554].forEach((f, i) => playTone(f, 0.15 + i * 0.16, 0.45, 'triangle', 0.09));
+    } else if (action === 'horror_wind') {
+      playTone(82, 0.05, 1.4, 'sine', 0.14);
+      playTone(110, 0.3, 1.1, 'triangle', 0.06);
+    } else if (action === 'horror_creak') {
+      [290, 245, 210, 185].forEach((f, i) => playTone(f, 0.15 + i * 0.14, 0.22, 'sawtooth', 0.04));
+    } else if (action === 'horror_heartbeat') {
+      [0.2, 0.42, 1.1, 1.32, 2.0, 2.22].forEach((t, i) => playTone(i % 2 === 0 ? 58 : 50, t, 0.16, 'sine', 0.22));
+    } else if (action === 'horror_whisper') {
+      [185, 196, 174, 164].forEach((f, i) => playTone(f, 0.2 + i * 0.22, 0.35, 'sine', 0.06));
+    } else if (action === 'horror_knock') {
+      [0.25, 0.72, 1.18].forEach((t) => playTone(92, t, 0.14, 'square', 0.18));
+    } else if (action === 'horror_stinger') {
+      playTone(62, 0.02, 1.1, 'sawtooth', 0.16);
+      playTone(466, 0.04, 0.65, 'sawtooth', 0.12);
+      playTone(494, 0.05, 0.6, 'square', 0.08);
+    } else if (action === 'horror_reveal') {
+      [220, 261, 329, 392].forEach((f, i) => playTone(f, 0.12 + i * 0.18, 0.5, 'triangle', 0.1));
+    } else if (action === 'horror_outro') {
+      [196, 174, 146, 130].forEach((f, i) => playTone(f, 0.2 + i * 0.28, 0.65, 'sine', 0.09));
     } else {
       playTone(440, 0.1, 0.22, 'sine', 0.06);
     }
@@ -326,10 +345,40 @@
     const p = state.activeData?.project;
     if (!p) return;
 
+    const hasHorrorShow = p.id === 'midnight-at-room-13' || p.scenes.some((s) => s.template === 'procedural_stage' && s.variables?.style === 'horror');
     const hasJensenDoc = p.id === 'jensen-huang-11-day-comeback' || p.scenes.some((s) => String(s.variables?.image || '').includes('doc_'));
     const hasWolf = p.id === 'wolf-and-seven-goats' || p.scenes.some((s) => String(s.variables?.image || '').includes('jt_'));
     const hasMina = p.id === 'mina-and-the-lost-lantern' || p.scenes.some((s) => String(s.variables?.image || '').includes('cartoon_'));
-    if (hasJensenDoc) {
+    const castCanvas = $('character-cast-canvas');
+    const portraitImg = $('character-portrait');
+    if (castCanvas) castCanvas.style.display = 'none';
+    if (portraitImg) portraitImg.style.display = 'block';
+
+    if (hasHorrorShow) {
+      $('character-card').style.display = 'flex';
+      if (portraitImg) portraitImg.style.display = 'none';
+      if (castCanvas) {
+        castCanvas.style.display = 'block';
+        Promise.all([
+          import('/rigRenderer.js'),
+          import('/smartShapes.js'),
+          fetch('/api/engine/characters/char_car_0007').then((r) => (r.ok ? r.json() : null)),
+          fetch('/api/engine/characters/char_hor_0001').then((r) => (r.ok ? r.json() : null)),
+          fetch('/api/engine/characters/char_hor_0009').then((r) => (r.ok ? r.json() : null)),
+          fetch('/api/engine/characters/char_hor_0045').then((r) => (r.ok ? r.json() : null)),
+        ]).then(([rig, ss, kaku, kael, vesper, morrow]) => {
+          const cctx = castCanvas.getContext('2d');
+          ss.drawBackgroundFromSeed(cctx, { style: 'horror', seed: 13, layers: { sky: { sunX: 0.72, sunSize: 0.1 }, midground: { motif: 'horror_room' } }, palette: { skyTop: '#0c1630', skyBot: '#273c66', horizon: '#182644', mid: '#1f2e4d', fg: '#121a2d', light: '#bae6fd', accent: '#fbbf24' } }, 320, 320, 0, 0);
+          if (kaku) rig.drawProceduralCharacter(cctx, kaku, { x: 64, y: 274, scale: 0.92, t: 0.4, facing: 1, emotion: 'fear', viewAngle: 'three_quarter' });
+          if (kael) rig.drawProceduralCharacter(cctx, kael, { x: 136, y: 278, scale: 0.92, t: 1.0, facing: 1, emotion: 'shock', viewAngle: 'three_quarter' });
+          if (vesper) rig.drawProceduralCharacter(cctx, vesper, { x: 206, y: 274, scale: 0.9, t: 1.5, facing: -1, emotion: 'anger', viewAngle: 'three_quarter' });
+          if (morrow) rig.drawProceduralCharacter(cctx, morrow, { x: 268, y: 278, scale: 0.88, t: 2.1, facing: -1, emotion: 'urgency', viewAngle: 'three_quarter' });
+          ss.drawWeatherParticles(cctx, 'rain', 320, 320, 1.2, true);
+        }).catch(() => {});
+      }
+      $('character-title').textContent = 'Midnight At Room 13 · Cast';
+      $('character-desc').textContent = '100% procedural 2D horror cartoon: Kaku, Kael, Vesper & Morrow in soft cel shading, 3/4 & profile rigs, glowing eyes, Room 13 hallway, 12 Hz lip-sync & Web Audio SFX.';
+    } else if (hasJensenDoc) {
       $('character-card').style.display = 'flex';
       $('character-portrait').src = '/src/assets/images/doc_keynote_silhouette_1798030961230.jpg';
       $('character-portrait').alt = 'Documentary silhouette on darkened stage';
@@ -359,15 +408,41 @@
       thumb.className = 'strip-thumb';
       if (s.variables?.image) {
         thumb.style.backgroundImage = `url("${s.variables.image}")`;
+      } else if (s.template === 'procedural_stage') {
+        const env = s.variables?.env || '';
+        const bgGrad = env === 'abandoned_hallway'
+          ? 'linear-gradient(160deg,#18294a 0%,#3b1d14 70%,#0f172a 100%)'
+          : env === 'foggy_forest'
+            ? 'linear-gradient(160deg,#0f2342 0%,#1f3b5c 62%,#0f172a 100%)'
+            : env === 'storm_graveyard'
+              ? 'linear-gradient(160deg,#0c1630 0%,#273c66 65%,#121a2d 100%)'
+              : 'linear-gradient(160deg,#1e3a5f 0%,#0f172a 100%)';
+        thumb.style.background = bgGrad;
+        thumb.style.flexDirection = 'column';
+        thumb.style.padding = '6px';
+        thumb.style.textAlign = 'center';
+        thumb.style.color = '#f8fafc';
+        thumb.style.lineHeight = '1.2';
+        const tag = document.createElement('span');
+        tag.style.fontSize = '10px';
+        tag.style.color = '#fbbf24';
+        tag.style.textTransform = 'uppercase';
+        tag.textContent = s.variables?.speaker || s.variables?.style || 'scene';
+        const lbl = document.createElement('span');
+        lbl.style.fontSize = '11px';
+        lbl.style.fontWeight = '700';
+        lbl.textContent = (s.variables?.label || env || s.id).replace(/·/g, '—').slice(0, 22);
+        thumb.appendChild(tag);
+        thumb.appendChild(lbl);
       } else {
         thumb.textContent = s.template;
       }
       const meta = document.createElement('div');
       meta.className = 'strip-meta';
       const title = document.createElement('strong');
-      title.textContent = `${idx + 1}. ${s.template}`;
+      title.textContent = `${idx + 1}. ${(s.variables?.speaker && s.template === 'procedural_stage') ? s.variables.speaker : s.template}`;
       const sub = document.createElement('span');
-      sub.textContent = `${s.duration.toFixed(1)}s · ${s.variables?.mood || s.transition_out}`;
+      sub.textContent = `${s.duration.toFixed(1)}s · ${s.variables?.framing || s.variables?.mood || s.transition_out}`;
       meta.appendChild(title);
       meta.appendChild(sub);
       btn.appendChild(thumb);

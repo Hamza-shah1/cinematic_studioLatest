@@ -162,10 +162,16 @@ export function generateCharacterBlueprint(seed = 1, styleOverride = null) {
   const role = pick(rng, ROLES[style]);
   const palette = pick(rng, PALETTES[style]);
 
+  const artStyle = (style === 'cartoon' || style === 'shorts')
+    ? (numSeed % 2 === 0 ? 'bold' : 'soft')
+    : (style === 'horror' ? 'soft' : 'soft');
   const headScale = style === 'cartoon' ? range(rng, 1.18, 1.38) : style === 'horror' ? range(rng, 0.92, 1.12) : style === 'shorts' ? range(rng, 1.08, 1.24) : range(rng, 0.96, 1.06);
   const bodyHeight = style === 'horror' ? range(rng, 1.1, 1.28) : role.includes('kid') ? range(rng, 0.72, 0.86) : range(rng, 0.95, 1.12);
   const shoulderWidth = role === 'bully' ? range(rng, 1.18, 1.32) : style === 'horror' ? range(rng, 0.76, 0.92) : range(rng, 0.9, 1.1);
-  const outlineWidth = style === 'cartoon' || style === 'shorts' ? range(rng, 2.6, 3.6, 1) : style === 'horror' ? range(rng, 2.0, 2.8, 1) : range(rng, 1.6, 2.2, 1);
+  // Matches skills.md art style spec: soft (~2.5px cel) vs bold (~6px flat comic)
+  const outlineWidth = artStyle === 'bold'
+    ? range(rng, 4.0, 5.2, 1)
+    : (style === 'cartoon' || style === 'shorts' ? range(rng, 2.2, 2.8, 1) : style === 'horror' ? range(rng, 1.9, 2.6, 1) : range(rng, 1.6, 2.2, 1));
 
   const blueprint = {
     schema: 'character.v1',
@@ -174,8 +180,9 @@ export function generateCharacterBlueprint(seed = 1, styleOverride = null) {
     name: `${baseName} #${numSeed}`,
     shortName: baseName,
     style,
+    artStyle,
     role,
-    tags: [style, role, ...(TAG_BY_ROLE[role] || [])],
+    tags: [style, artStyle, role, ...(TAG_BY_ROLE[role] || [])],
     pinned: [],
     proportions: {
       headScale,

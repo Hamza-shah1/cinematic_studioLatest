@@ -24,7 +24,7 @@ export const CAMERA_TRACKS = {
     focusBlur: 0,
     bezier: BEZIER_PRESETS.linear,
     keyframes: [{ t: 0, zoom: 1, panX: 0, panY: 0, focusBlur: 0 }, { t: 1, zoom: 1, panX: 0, panY: 0, focusBlur: 0 }],
-    parallax: { bg: 0.2, mid: 0.55, fg: 1.05 },
+    parallax: { bg: 0.4, mid: 1.0, fg: 1.4 },
   },
   slow_pan: {
     schema: 'camera.v2',
@@ -36,29 +36,49 @@ export const CAMERA_TRACKS = {
     panXTo: 42,
     panYFrom: 0,
     panYTo: -6,
+    easing: 'easeInOut',
     shakeAmp: 0,
     shakeFreq: 0,
     focusBlur: 0,
     bezier: BEZIER_PRESETS.easeInOut,
     keyframes: [{ t: 0, zoom: 1.06, panX: -42, panY: 0, focusBlur: 0 }, { t: 1, zoom: 1.08, panX: 42, panY: -6, focusBlur: 0 }],
-    parallax: { bg: 0.25, mid: 0.62, fg: 1.2 },
+    parallax: { bg: 0.4, mid: 1.0, fg: 1.4 },
   },
   push_in: {
     schema: 'camera.v2',
     id: 'push_in',
     label: 'Dramatic Push-In',
     zoomFrom: 1.0,
-    zoomTo: 1.22,
+    zoomTo: 1.18,
     panXFrom: 0,
     panXTo: 0,
-    panYFrom: 6,
-    panYTo: -14,
+    panYFrom: 4,
+    panYTo: -10,
+    easing: 'easeInOut',
     shakeAmp: 0,
     shakeFreq: 0,
     focusBlur: 0,
-    bezier: BEZIER_PRESETS.cinematic,
-    keyframes: [{ t: 0, zoom: 1.0, panX: 0, panY: 6, focusBlur: 0 }, { t: 1, zoom: 1.22, panX: 0, panY: -14, focusBlur: 0 }],
-    parallax: { bg: 0.28, mid: 0.65, fg: 1.25 },
+    bezier: BEZIER_PRESETS.easeInOut,
+    keyframes: [{ t: 0, zoom: 1.0, panX: 0, panY: 4, focusBlur: 0 }, { t: 1, zoom: 1.18, panX: 0, panY: -10, focusBlur: 0 }],
+    parallax: { bg: 0.4, mid: 1.0, fg: 1.4 },
+  },
+  pull_out: {
+    schema: 'camera.v2',
+    id: 'pull_out',
+    label: 'Reveal Pull-Out',
+    zoomFrom: 1.18,
+    zoomTo: 1.0,
+    panXFrom: 0,
+    panXTo: 0,
+    panYFrom: -10,
+    panYTo: 0,
+    easing: 'easeInOut',
+    shakeAmp: 0,
+    shakeFreq: 0,
+    focusBlur: 0,
+    bezier: BEZIER_PRESETS.easeInOut,
+    keyframes: [{ t: 0, zoom: 1.18, panX: 0, panY: -10, focusBlur: 0 }, { t: 1, zoom: 1.0, panX: 0, panY: 0, focusBlur: 0 }],
+    parallax: { bg: 0.4, mid: 1.0, fg: 1.4 },
   },
   whip_pan: {
     schema: 'camera.v2',
@@ -171,7 +191,7 @@ export function listCameraTracks() {
   return Object.values(CAMERA_TRACKS);
 }
 
-export function autoFrameCamera(text = '', style = 'cartoon', override = null) {
+export function autoFrameCamera(text = '', style = 'cartoon', override = null, profile = 'soft_drama') {
   if (override && override.enabled) {
     return {
       ...CAMERA_TRACKS.static,
@@ -183,8 +203,10 @@ export function autoFrameCamera(text = '', style = 'cartoon', override = null) {
   if (/shock|sudden|scream|boom|crash|jump/.test(lower)) return { ...CAMERA_TRACKS.jump_pulse, override: false };
   if (/whisper|secret|reveal|focus|clue|mystery/.test(lower)) return { ...CAMERA_TRACKS.rack_focus, override: false };
   if (/run|chase|panic|fast|whip/.test(lower)) return { ...CAMERA_TRACKS.whip_pan, override: false };
-  if (style === 'horror') return { ...CAMERA_TRACKS.handheld_shake, override: false };
-  if (style === 'documentary') return { ...CAMERA_TRACKS.focus_lock, override: false };
-  if (style === 'shorts') return { ...CAMERA_TRACKS.push_in, override: false };
-  return { ...CAMERA_TRACKS.slow_pan, override: false };
+  if (/wide|horizon|establishing|village|city|pull back/.test(lower)) return { ...CAMERA_TRACKS.pull_out, override: false };
+  if (/zoom|closer|approach|enter/.test(lower)) return { ...CAMERA_TRACKS.push_in, override: false };
+  if (style === 'horror' && /tremble|chase|ghost|haunt|dark/.test(lower)) return { ...CAMERA_TRACKS.handheld_shake, override: false };
+  if (style === 'documentary' && /data|chart|percent|billion|board/.test(lower)) return { ...CAMERA_TRACKS.focus_lock, override: false };
+  // Default locked camera per skills.md measured ratios (71% drama static / 68% comedy static)
+  return { ...CAMERA_TRACKS.static, profile, override: false };
 }

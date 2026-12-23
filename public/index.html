@@ -84,6 +84,7 @@
           <div class="card character-card" id="character-card">
             <div class="char-portrait-wrap">
               <img id="character-portrait" src="/src/assets/images/jt_poster_wolf_goats_1798029727097.jpg" alt="Bhediya aur Bakri ke Saat Bache characters" referrerPolicy="no-referrer" />
+              <canvas id="character-cast-canvas" width="320" height="320" style="display:none;width:100%;height:100%;object-fit:cover;"></canvas>
             </div>
             <h3 id="character-title">Characters</h3>
             <p class="char-desc" id="character-desc">Ammi Bakri, 7 animated Baby Goats, and the sneaky Wolf acting directly inside painted fairy-tale backgrounds with sound effects.</p>
@@ -312,6 +313,29 @@
             </label>
           </div>
           <label>Motion Variant Seed (1–2,000) <input id="rig-mseed" type="range" min="1" max="2000" step="1" value="108" /></label>
+          <div class="grid-2">
+            <label>Art Style (skills.md)
+              <select id="rig-artstyle">
+                <option value="soft" selected>Soft Drama (2.5px cel)</option>
+                <option value="bold">Bold Comedy (6px flat)</option>
+              </select>
+            </label>
+            <label>Shot Framing
+              <select id="rig-framing">
+                <option value="wide">Wide (0.84x)</option>
+                <option value="medium" selected>Medium (1.0x)</option>
+                <option value="close_up">Close-Up (1.32x)</option>
+                <option value="extreme_close_up">Extreme CU (1.55x)</option>
+              </select>
+            </label>
+          </div>
+          <label>Offline Audio Lip-Sync (12 Hz JS · zero Python)
+            <input id="lipsync-file" type="file" accept="audio/*" />
+          </label>
+          <div class="row-compact">
+            <button type="button" id="btn-lipsync-dl">Export mouth.json</button>
+            <span class="muted" id="lipsync-status">Text visemes active (rest/MBP/FV/E/O/A)</span>
+          </div>
           <hr class="fx-div" />
           <label class="inline-check"><input id="cam-override-on" type="checkbox" /> <strong>Take Control / Manual Camera Override</strong></label>
           <label>Zoom Override <input id="cam-ov-zoom" type="range" min="0.8" max="1.6" step="0.02" value="1" /></label>
@@ -353,6 +377,21 @@
           </label>
         </div>
         <div class="row-actions" style="margin-top:12px;">
+          <label>Reference Shot Pack
+            <select id="dir-pace" class="compact-select">
+              <option value="soft_drama" selected>Video 1 · Soft Drama (1.71s · 71% static)</option>
+              <option value="bold_comedy">Video 2 · Bold Comedy (1.94s · 68% static)</option>
+              <option value="balanced">Balanced Default</option>
+            </select>
+          </label>
+          <label>Art Style Mode
+            <select id="dir-artstyle" class="compact-select">
+              <option value="auto" selected>Match Shot Pack</option>
+              <option value="soft">Soft Drama (2.5px cel · skin×0.8)</option>
+              <option value="bold">Bold Comedy (6px flat · angular)</option>
+            </select>
+          </label>
+          <button type="button" id="btn-load-pack-stats">View Pack Stats</button>
           <span class="muted">Starter Scripts:</span>
           <button type="button" id="btn-dir-tpl-cartoon">Cartoon Moral</button>
           <button type="button" id="btn-dir-tpl-horror">Horror Night</button>

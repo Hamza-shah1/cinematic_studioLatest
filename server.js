@@ -10,6 +10,7 @@ import { listMotionClips, listMotionTiers, listEmotions, synthesizeMotionVariant
 import { listCameraTracks, BEZIER_PRESETS, autoFrameCamera } from './engine/cameraLibrary.js';
 import { listFxPresets, listLutPresets, sanitizeFxStack } from './engine/fxPipeline.js';
 import { ENVIRONMENTS, autoDirectScript } from './engine/sceneEngine.js';
+import { getProductionPackSummary, queryProductionShots, parseShotCsv } from './engine/productionPack.js';
 import { ExportQueue } from './engine/exportQueue.js';
 
 const characterVault = new CharacterVault(5000);
@@ -648,6 +649,50 @@ function saveProjectRecord(project, scriptText, sourcesMd = '') {
 }
 
 (function seedInitialProject() {
+  const horrorDemoScript = `---
+title: Midnight At Room 13
+type: horror
+lang: en
+---
+
+[procedural_stage env="storm_graveyard" bgSeed="bg_hor_str_0018" style="horror" artStyle="soft" aspect="16:9" mood="storm" camera="static" framing="extreme_wide" angle="eye_level" scaleEnd="1.0" exposureHold="1" slot="center" particle="rain" flash="1" motion="look_around" overlay="idle" blend="0.4" actor="char_car_0007" speaker="Narrator" label="Midnight · Old Boarding School" headline="Nobody enters Room 13 after midnight..." emotion="fear" viewAngle="three_quarter" motionVariantSeed="101" smartShape="lightning_bolt" action="horror_wind"]
+Rain hammered the old boarding school gate at midnight, and every single lantern had gone dark except one.
+
+[procedural_stage env="abandoned_hallway" bgSeed="bg_hor_hor_0069" style="horror" artStyle="soft" aspect="16:9" mood="horror_fear" camera="static" framing="medium" angle="eye_level" scaleEnd="1.0" exposureHold="1" slot="left" particle="dust" flash="0" motion="point_callout" overlay="talk_gesture" blend="0.5" actor="char_hor_0001" actor2="char_car_0007" speaker="Kael" label="Side-Lock A · Hallway Warning" headline="Turn back, Kaku! That lock rattled by itself!" emotion="urgency" viewAngle="three_quarter" motionVariantSeed="212" action="horror_creak"]
+Turn back right now, Kaku! The rusted lock on Room 13 just rattled from the inside.
+
+[procedural_stage env="abandoned_hallway" bgSeed="bg_hor_hor_0069" style="horror" artStyle="soft" aspect="16:9" mood="horror_fear" camera="static" framing="medium" angle="eye_level" scaleEnd="1.0" exposureHold="1" slot="right" particle="dust" flash="0" motion="open_hand_plea" overlay="look_around" blend="0.45" actor="char_car_0007" actor2="char_hor_0001" speaker="Kaku" label="Side-Lock B · Defiant Reply" headline="My brother's notebook is still in there!" emotion="skepticism" viewAngle="three_quarter" motionVariantSeed="318" action="horror_heartbeat"]
+My brother's notebook is locked inside that room, Kael. I am not leaving without it.
+
+[procedural_stage env="foggy_forest" bgSeed="bg_hor_for_0013" style="horror" artStyle="soft" aspect="16:9" mood="horror_fear" camera="slow_pan" framing="wide" angle="eye_level" scaleEnd="1.08" shiftXPct="-12" exposureHold="1" slot="center" particle="fog" flash="0" motion="crouch_sneak" overlay="look_around" blend="0.6" actor="char_hor_0001" speaker="Kael" label="Banyan Canopy · Sneak" headline="Something moved beneath the hanging vines..." emotion="fear" viewAngle="profile" motionVariantSeed="404" action="horror_wind"]
+Outside in the fog, something crept quietly beneath the twisting banyan vines toward the window.
+
+[procedural_stage env="abandoned_hallway" bgSeed="bg_hor_hor_0069" style="horror" artStyle="soft" aspect="16:9" mood="horror_fear" camera="rack_focus" framing="medium" angle="low_angle" scaleEnd="1.12" exposureHold="1" slot="center" particle="fog" flash="0" motion="look_around" overlay="idle" blend="0.4" actor="char_hor_0009" speaker="Shadow" label="Rack Focus · Glowing Eyes" headline="Wait... who is standing by the pillar?" emotion="smugness" viewAngle="profile" motionVariantSeed="511" action="horror_whisper"]
+At the far end of the corridor, a tall figure stood motionless—its narrow eyes glowing softly in the mist.
+
+[procedural_stage env="abandoned_hallway" bgSeed="bg_hor_hor_0069" style="horror" artStyle="soft" aspect="16:9" mood="horror_fear" camera="static" framing="close_up" angle="eye_level" scaleEnd="1.0" exposureHold="2" slot="center" particle="dust" flash="0" motion="fear_tremble" overlay="look_around" blend="0.72" actor="char_car_0007" speaker="Kaku" label="Reaction Cut · 2s Hold" headline="Knock... knock... knock... from inside!" emotion="fear" viewAngle="front" motionVariantSeed="609" action="horror_knock"]
+Three slow, heavy knocks echoed from behind the wood. Kaku froze, his lantern trembling in the dark.
+
+[procedural_stage env="abandoned_hallway" bgSeed="bg_hor_hor_0069" style="horror" artStyle="soft" aspect="16:9" mood="horror_fear" camera="jump_pulse" framing="extreme_close_up" angle="low_angle" scaleEnd="1.28" exposureHold="1" slot="center" particle="sparks" flash="1" motion="surprise" overlay="fear_tremble" blend="0.85" actor="char_hor_0045" speaker="Morrow" label="Jump Scare · Extreme CU" headline="YOU SHOULD NOT HAVE OPENED DOOR 13!" emotion="shock" viewAngle="front" motionVariantSeed="666" smartShape="warning_triangle" action="horror_stinger"]
+Suddenly the door burst wide open—and a hollow-eyed shadow lunged straight into the blinding flash!
+
+[procedural_stage env="storm_graveyard" bgSeed="bg_hor_str_0018" style="horror" artStyle="soft" aspect="16:9" mood="action_chase" camera="handheld_shake" framing="wide" angle="eye_level" scaleEnd="1.12" exposureHold="1" slot="left" particle="rain" flash="1" motion="run" overlay="fear_tremble" blend="0.8" actor="char_hor_0001" actor2="char_car_0007" speaker="Kael" label="Storm Chase · Handheld Shake" headline="Run to the bridge! Don't look back!" emotion="fear" viewAngle="profile" motionVariantSeed="717" action="horror_heartbeat"]
+Run to the bridge, Kaku! Don't look back as thunder tears across the flooded courtyard!
+
+[procedural_stage env="foggy_forest" bgSeed="bg_hor_for_0013" style="horror" artStyle="soft" aspect="16:9" mood="surprise_reveal" camera="push_in" framing="close_up" angle="eye_level" scaleEnd="1.18" exposureHold="1" slot="center" particle="fireflies" flash="0" motion="turn_reveal" overlay="talk_gesture" blend="0.5" actor="char_hor_0009" speaker="Vesper" label="The Reveal · Push-In" headline="Stop! I was only locking the vault key safe." emotion="calm_focus" viewAngle="three_quarter" motionVariantSeed="822" action="horror_reveal"]
+Stop running, children! I am Vesper, the old caretaker—I only scared intruders away to guard the vault key.
+
+[procedural_stage env="storm_graveyard" bgSeed="bg_hor_str_0018" style="horror" artStyle="soft" aspect="16:9" mood="joy_finale" camera="pull_out" framing="wide" angle="eye_level" scaleEnd="0.96" exposureHold="1" slot="right" particle="fireflies" flash="0" motion="talk_gesture" overlay="idle" blend="0.35" actor="char_car_0007" actor2="char_hor_0001" speaker="Kaku" label="Resolution · Pull-Out" headline="The storm cleared... but Room 13 stays locked." emotion="sadness" viewAngle="three_quarter" motionVariantSeed="901" action="horror_outro"]
+As golden fireflies drifted through the clearing mist, they got the notebook back—and swore never to knock on Room 13 again.
+`;
+  const horrorParsed = parseScriptText(horrorDemoScript);
+  const horrorProject = buildProjectPlan(horrorParsed, 'midnight-at-room-13');
+  saveProjectRecord(
+    horrorProject,
+    horrorDemoScript,
+    '# Midnight At Room 13 — Production Spec\n\n- 100% offline procedural 2D horror cartoon\n- Soft Drama art style (2.5px cel, skin x 0.8)\n- Locked-camera cuts + handheld shake + jump pulse\n- A/B side locking + 0.4x / 1.0x / 1.4x parallax\n- 12 Hz pure-JS lip-sync visemes (rest, MBP, FV, E, O, A)\n'
+  );
+
   const jensenDocScript = `---
 title: The 11-Day Comeback: Jensen Huang
 type: documentary
@@ -1211,6 +1256,7 @@ app.post('/api/projects/:id/cache/clear', (req, res) => {
 // ---------------------------------------------------------------------------
 app.get('/api/engine/status', (_req, res) => {
   const mem = process.memoryUsage();
+  const pack = getProductionPackSummary();
   res.json({
     ok: true,
     characters: characterVault.items.length,
@@ -1228,9 +1274,37 @@ app.get('/api/engine/status', (_req, res) => {
     fxPresets: listFxPresets().length,
     lutPresets: listLutPresets().length,
     environments: Object.keys(ENVIRONMENTS).length,
+    productionPack: {
+      loaded: pack.loaded,
+      dramaShots: pack.profiles.soft_drama?.totalShots || 0,
+      comedyShots: pack.profiles.bold_comedy?.totalShots || 0,
+      parallax: pack.parallax,
+    },
     nodeRssMb: Math.round(mem.rss / (1024 * 1024)),
     queuedJobs: exportQueue.list().length,
   });
+});
+
+app.get('/api/engine/production-pack', (_req, res) => {
+  res.json(getProductionPackSummary());
+});
+
+app.get('/api/engine/production-pack/:profile/shots', (req, res) => {
+  res.json(queryProductionShots(req.params.profile, {
+    offset: Number(req.query.offset || 0),
+    limit: Number(req.query.limit || 24),
+    framing: req.query.framing || '',
+    set: req.query.set || '',
+    camera: req.query.camera || '',
+  }));
+});
+
+app.post('/api/engine/production-pack/import-csv', (req, res) => {
+  try {
+    res.json(parseShotCsv(req.body?.csv || ''));
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
 });
 
 app.get('/api/engine/characters', (req, res) => {
@@ -1395,6 +1469,8 @@ app.post('/api/engine/auto-direct', (req, res) => {
   try {
     const result = autoDirectScript(req.body?.script || '', characterVault, {
       style: req.body?.style || 'cartoon',
+      paceProfile: req.body?.paceProfile || 'balanced',
+      artStyle: req.body?.artStyle || 'auto',
       aspect: req.body?.aspect || '16:9',
       docLayout: req.body?.docLayout || 'none',
       title: req.body?.title || '',
@@ -1408,12 +1484,14 @@ app.post('/api/engine/auto-direct', (req, res) => {
       project.settings.width = 720;
       project.settings.height = 1280;
     }
-    saveProjectRecord(project, result.scriptText, '# Auto-Directed Scene Blueprint\n\nGenerated offline with local procedural rules.\n');
+    saveProjectRecord(project, result.scriptText, '# Auto-Directed Scene Blueprint\n\nGenerated offline with local procedural rules + measured production shot packs.\n');
     res.status(201).json({
       projectData: formatProjectResponse(projects.get(pid)),
       scenesJson: result.scenes,
       cast: result.cast,
       aspect: result.aspect,
+      paceProfile: result.paceProfile,
+      artStyle: result.artStyle,
       totalDuration: result.totalDuration,
     });
   } catch (err) {

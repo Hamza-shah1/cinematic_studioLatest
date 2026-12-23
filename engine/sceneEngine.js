@@ -1,4 +1,5 @@
 // Rule-based Environment Generator + Story-to-Timeline Auto-Director
+import { pickReferenceBeat } from './productionPack.js';
 
 export const ENVIRONMENTS = {
   // Cartoon environments
@@ -95,6 +96,10 @@ export function autoDirectScript(rawText, vault, options = {}, bgVault = null) {
   const ramSafe = Boolean(options.ramSafe);
   const projectType = style === 'cartoon' || style === 'shorts' ? 'kids' : style;
   const docLayout = ['none', 'callout', 'split', 'evidence', 'map_pin'].includes(options.docLayout) ? options.docLayout : (style === 'documentary' ? 'callout' : 'none');
+  const paceProfile = ['balanced', 'soft_drama', 'bold_comedy'].includes(options.paceProfile)
+    ? options.paceProfile
+    : (style === 'cartoon' ? 'soft_drama' : style === 'shorts' ? 'bold_comedy' : 'balanced');
+  const artStyleOpt = ['auto', 'soft', 'bold'].includes(options.artStyle) ? options.artStyle : 'auto';
 
   const lines = String(rawText || '')
     .split(/\r?\n/)
@@ -110,22 +115,57 @@ export function autoDirectScript(rawText, vault, options = {}, bgVault = null) {
   const castThird = vault.findByStyleAndRole(style, style === 'cartoon' ? 'bully' : style === 'horror' ? 'shadow_figure' : 'journalist', 2);
   const castPool = [castLead, castSupport, castThird];
 
+  const speakerSideMap = new Map();
+  const cappedLines = lines.slice(0, 16);
+  for (const rl of cappedLines) {
+    const det = detectSpeaker(rl);
+    if (det.speaker && !speakerSideMap.has(det.speaker)) {
+      speakerSideMap.set(det.speaker, speakerSideMap.size % 2 === 0 ? 'left' : 'right');
+    }
+  }
+  const isConversation = speakerSideMap.size > 1;
+
   const scenesJson = [];
   const scriptBlocks = [`---\ntitle: ${title}\ntype: ${projectType}\nlang: ${lang}\n---`];
   let cursor = 0;
 
-  lines.slice(0, 16).forEach((rawLine, idx) => {
+  cappedLines.forEach((rawLine, idx) => {
     const { speaker, text } = detectSpeaker(rawLine);
     const analysis = analyzeLineMood(text, style === 'shorts' ? 'documentary' : style);
     const env = pickEnvironment(style === 'shorts' ? 'documentary' : style, analysis.mood, idx);
     const bgSeed = bgVault ? bgVault.matchForText(text, style) : null;
     const primaryActor = castPool[idx % castPool.length];
+    const speakerName = speaker || primaryActor.shortName;
+    if (!speakerSideMap.has(speakerName)) {
+      speakerSideMap.set(speakerName, speakerSideMap.size % 2 === 0 ? 'left' : 'right');
+    }
+    const assignedSide = isConversation ? speakerSideMap.get(speakerName) : 'center';
     const secondaryActor = idx % 2 === 1 && aspect === '16:9' ? castPool[(idx + 1) % castPool.length] : null;
-    const duration = aspect === '9:16' ? Math.max(2.6, Math.round(estimateSeconds(text) * 0.72 * 10) / 10) : estimateSeconds(text);
+    const actionHint = analysis.mood === 'surprise_reveal' ? 'react'
+      : analysis.mood === 'action_chase' ? 'body_action'
+        : analysis.mood === 'horror_fear' ? 'react'
+          : (speaker ? 'talk' : 'idle_or_establish');
+    const refBeat = pickReferenceBeat(paceProfile, idx, actionHint);
+    const baseEstDur = estimateSeconds(text);
+    const duration = aspect === '9:16'
+      ? Math.max(2.2, Math.round(baseEstDur * 0.65 * 10) / 10)
+      : (refBeat ? Math.max(2.0, Math.min(8.5, Math.round((baseEstDur * 0.68 + refBeat.refDuration * 0.32) * 10) / 10)) : baseEstDur);
     const intensity = analysis.mood === 'action_chase' || analysis.mood === 'horror_fear' || style === 'shorts' ? 0.65 : 0.35;
     const particle = ramSafe && env.defaultParticle === 'rain' ? 'rain' : (analysis.particle !== 'none' ? analysis.particle : env.defaultParticle);
-    const camera = style === 'shorts' && idx === 0 ? 'jump_pulse' : analysis.camera;
-    const shotLabel = `${bgSeed ? bgSeed.name : env.label} · ${camera.replace(/_/g, ' ')}`;
+    // Respect locked-camera-first rule from measured video1 (71% static) & video2 (68% static)
+    const camera = style === 'shorts' && idx === 0
+      ? 'jump_pulse'
+      : (refBeat ? refBeat.camera : (analysis.mood === 'story_calm' || analysis.mood === 'editorial' ? 'static' : analysis.camera));
+    const resolvedArtStyle = artStyleOpt !== 'auto'
+      ? artStyleOpt
+      : (refBeat ? refBeat.artStyle : (style === 'documentary' ? 'soft' : 'soft'));
+    const framing = refBeat?.framing || (secondaryActor ? 'wide' : 'medium');
+    const angle = refBeat?.angle || 'eye_level';
+    const scaleEnd = refBeat?.scaleEnd ?? (camera === 'push_in' ? 1.16 : camera === 'pull_out' ? 0.94 : 1.0);
+    const shiftXPct = refBeat?.shiftXPct ?? 0;
+    const shiftYPct = refBeat?.shiftYPct ?? 0;
+    const exposureHold = refBeat?.exposureHold ?? 1;
+    const shotLabel = `${bgSeed ? bgSeed.name : env.label} · ${framing.replace(/_/g, ' ')} · ${camera.replace(/_/g, ' ')}`;
     const fxId = style === 'horror' ? 'horror_noir' : style === 'documentary' ? 'doc_editorial' : style === 'shorts' ? 'shorts_punch' : 'cartoon_vibrant';
 
     const emotionByMood = {
@@ -149,6 +189,15 @@ export function autoDirectScript(rawText, vault, options = {}, bgVault = null) {
       start: Math.round(cursor * 100) / 100,
       duration,
       style,
+      artStyle: resolvedArtStyle,
+      paceProfile,
+      framing,
+      angle,
+      scaleEnd,
+      shiftXPct,
+      shiftYPct,
+      exposureHold,
+      shotRef: refBeat?.shotRef || null,
       aspect,
       mood: analysis.mood,
       emotion,
@@ -157,14 +206,14 @@ export function autoDirectScript(rawText, vault, options = {}, bgVault = null) {
       bgSeed: bgSeed?.id || null,
       particle,
       camera,
-      transition: analysis.transition,
+      transition: camera === 'static' ? 'cut' : analysis.transition,
       docLayout,
       fxPreset: fxId,
       actors: [
         {
           id: primaryActor.id,
-          name: speaker || primaryActor.shortName,
-          slot: secondaryActor ? 'left' : 'center',
+          name: speakerName,
+          slot: secondaryActor ? assignedSide : (speakerSideMap.size > 1 ? assignedSide : 'center'),
           motion: analysis.motion,
           overlay: analysis.overlay,
           motionVariantSeed,
@@ -176,7 +225,7 @@ export function autoDirectScript(rawText, vault, options = {}, bgVault = null) {
           ? [{
               id: secondaryActor.id,
               name: secondaryActor.shortName,
-              slot: 'right',
+              slot: assignedSide === 'left' ? 'right' : 'left',
               motion: 'idle',
               overlay: 'look_around',
               motionVariantSeed: ((motionVariantSeed + 311) % 2000) + 1,
@@ -195,9 +244,16 @@ export function autoDirectScript(rawText, vault, options = {}, bgVault = null) {
     const tagVars = [
       `env="${escapeAttr(env.id)}"`,
       `style="${style}"`,
+      `artStyle="${resolvedArtStyle}"`,
       `aspect="${aspect}"`,
       `mood="${escapeAttr(analysis.mood)}"`,
       `camera="${escapeAttr(camera)}"`,
+      `framing="${escapeAttr(framing)}"`,
+      `angle="${escapeAttr(angle)}"`,
+      `scaleEnd="${scaleEnd}"`,
+      `shiftXPct="${shiftXPct}"`,
+      `shiftYPct="${shiftYPct}"`,
+      `exposureHold="${exposureHold}"`,
       `particle="${escapeAttr(particle)}"`,
       `motion="${escapeAttr(analysis.motion)}"`,
       `overlay="${escapeAttr(analysis.overlay)}"`,
@@ -205,7 +261,8 @@ export function autoDirectScript(rawText, vault, options = {}, bgVault = null) {
       `actor="${escapeAttr(primaryActor.id)}"`,
       ...(secondaryActor ? [`actor2="${escapeAttr(secondaryActor.id)}"`] : []),
       ...(bgSeed ? [`bgSeed="${escapeAttr(bgSeed.id)}"`] : []),
-      `speaker="${escapeAttr(speaker || primaryActor.shortName)}"`,
+      `speaker="${escapeAttr(speakerName)}"`,
+      `slot="${escapeAttr(sceneSpec.actors[0].slot)}"`,
       `label="${escapeAttr(shotLabel)}"`,
       `docLayout="${docLayout}"`,
       `fxPreset="${fxId}"`,
@@ -221,13 +278,15 @@ export function autoDirectScript(rawText, vault, options = {}, bgVault = null) {
   return {
     title,
     style,
+    artStyle: artStyleOpt,
+    paceProfile,
     aspect,
     projectType,
     lang,
     ramSafe,
     docLayout,
     totalDuration: Math.round(cursor * 100) / 100,
-    cast: castPool.map((c) => ({ id: c.id, name: c.name, role: c.role, style: c.style })),
+    cast: castPool.map((c) => ({ id: c.id, name: c.name, role: c.role, style: c.style, artStyle: c.artStyle })),
     scenes: scenesJson,
     scriptText: scriptBlocks.join('\n\n') + '\n',
   };

@@ -1,5 +1,6 @@
 import { drawProceduralCharacter } from '/rigRenderer.js';
 import { drawBackgroundFromSeed, drawSmartShape, drawWeatherParticles } from '/smartShapes.js';
+import { analyzeAudioFileLipSync, textToLipSync, sampleLipSyncAt } from '/lipsync.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -13,6 +14,7 @@ const entState = {
   lastMs: 0,
   fxPresets: [],
   luts: {},
+  lipSyncCues: textToLipSync('Heavy rain poured outside the school veranda and everyone felt scared.', 5.0),
 };
 
 function getBridge() {
@@ -46,6 +48,8 @@ function captureFxSnapshot() {
     rigMotion: $('rig-motion')?.value || 'talk_gesture',
     rigWeather: $('rig-weather')?.value || 'rain',
     rigMseed: Number($('rig-mseed')?.value || 108),
+    rigArtStyle: $('rig-artstyle')?.value || 'soft',
+    rigFraming: $('rig-framing')?.value || 'medium',
     camOverride: Boolean($('cam-override-on')?.checked),
     camZoom: Number($('cam-ov-zoom')?.value || 1),
     camPanX: Number($('cam-ov-panx')?.value || 0),
@@ -74,6 +78,8 @@ function applyFxSnapshot(snap, pushUndo = false) {
   if ($('rig-motion') && snap.rigMotion) $('rig-motion').value = snap.rigMotion;
   if ($('rig-weather') && snap.rigWeather) $('rig-weather').value = snap.rigWeather;
   if ($('rig-mseed') && snap.rigMseed) $('rig-mseed').value = String(snap.rigMseed);
+  if ($('rig-artstyle') && snap.rigArtStyle) $('rig-artstyle').value = snap.rigArtStyle;
+  if ($('rig-framing') && snap.rigFraming) $('rig-framing').value = snap.rigFraming;
   if ($('cam-override-on')) $('cam-override-on').checked = Boolean(snap.camOverride);
   if ($('cam-ov-zoom')) $('cam-ov-zoom').value = String(snap.camZoom);
   if ($('cam-ov-panx')) $('cam-ov-panx').value = String(snap.camPanX);
@@ -100,10 +106,12 @@ function updateFxJsonOut() {
   if ($('fx-json-out')) {
     $('fx-json-out').textContent = JSON.stringify({
       schema: 'fx_stack.v1',
-      rig: { viewAngle: s.rigView, emotion: s.rigEmotion, motion: s.rigMotion, variantSeed: s.rigMseed, variantId: entState.fxMotion?.variantId || null, weather: s.rigWeather },
+      rig: { viewAngle: s.rigView, artStyle: s.rigArtStyle, framing: s.rigFraming, emotion: s.rigEmotion, motion: s.rigMotion, variantSeed: s.rigMseed, variantId: entState.fxMotion?.variantId || null, weather: s.rigWeather },
       alightMotion: { glow: s.glow, chromaticSplit: s.chroma, waveWarp: s.wave },
       afterEffects: { card3dTiltY: s.tilt, maskMatte: s.matte },
       davinci: { lut: s.lut, filmGrain: s.grain, vignette: s.vig },
+      parallax: { bg: 0.4, char: 1.0, fg: 1.4 },
+      lipSync: { hz: 12, cues: entState.lipSyncCues.length },
       smartShape: s.shape,
       cameraOverride: { enabled: s.camOverride, zoom: s.camZoom, panX: s.camPanX, focusBlur: s.camBlur },
     }, null, 2);
@@ -256,16 +264,20 @@ function startFxLoop() {
 
         drawBackgroundFromSeed(ctx, entState.fxBg, W, H, panX, 0);
         if (entState.fxActor) {
+          const fMult = s.rigFraming === 'extreme_close_up' ? 1.52 : s.rigFraming === 'close_up' ? 1.3 : s.rigFraming === 'wide' ? 0.84 : 1.0;
+          const viseme = sampleLipSyncAt(entState.lipSyncCues, t, true);
           drawProceduralCharacter(ctx, entState.fxActor, {
-            x: W * 0.5 - panX * 0.45,
-            y: H * (isVert ? 0.72 : 0.8),
-            scale: isVert ? 1.1 : 1.08,
+            x: W * 0.5 - panX * 1.0,
+            y: H * (isVert ? 0.72 : 0.8) + (s.rigFraming === 'close_up' || s.rigFraming === 'extreme_close_up' ? H * 0.14 : 0),
+            scale: (isVert ? 1.1 : 1.08) * fMult,
             t,
             facing: 1,
+            artStyle: s.rigArtStyle,
             viewAngle: s.rigView,
             emotion: entState.fxMotion?.emotion || s.rigEmotion,
             motion: entState.fxMotion?.tracks || { bodyBob: { amp: 3, freq: 0.7 }, armSwingR: { base: -0.9, amp: 0.2, freq: 1.4 }, headTilt: { amp: 0.06, freq: 0.6 }, openHand: true },
             speaking: true,
+            viseme,
           });
         }
         drawWeatherParticles(ctx, s.rigWeather, W, H, t, lowRam);
@@ -367,7 +379,7 @@ function wireEnterprise() {
   $('btn-bg-synth')?.addEventListener('click', synthRandomBg);
   $('btn-vi-reroll')?.addEventListener('click', rerollPinnedCharacter);
 
-  ['fx-lut', 'fx-shape', 'fx-matte', 'fx-glow', 'fx-chroma', 'fx-wave', 'fx-grain', 'fx-vig', 'fx-tilt', 'rig-weather', 'cam-override-on', 'cam-ov-zoom', 'cam-ov-panx', 'cam-ov-blur'].forEach((id) => {
+  ['fx-lut', 'fx-shape', 'fx-matte', 'fx-glow', 'fx-chroma', 'fx-wave', 'fx-grain', 'fx-vig', 'fx-tilt', 'rig-weather', 'rig-artstyle', 'rig-framing', 'cam-override-on', 'cam-ov-zoom', 'cam-ov-panx', 'cam-ov-blur'].forEach((id) => {
     $(id)?.addEventListener('input', () => {
       entState.undoStack.push(captureFxSnapshot());
       if (entState.undoStack.length > 40) entState.undoStack.shift();
@@ -383,10 +395,46 @@ function wireEnterprise() {
     });
   });
 
-  $('btn-fx-preset-doc')?.addEventListener('click', () => applyFxSnapshot({ lut: 'dhruv_clean', shape: 'map_pin', matte: 'letterbox', glow: 0.12, chroma: 0, wave: 0, grain: 0.12, vig: 0.34, tilt: 0, rigView: 'front', rigEmotion: 'calm_focus', rigMotion: 'doc_emphasis', rigWeather: 'none', rigMseed: 108, camOverride: false, camZoom: 1, camPanX: 0, camBlur: 0 }, true));
-  $('btn-fx-preset-horror')?.addEventListener('click', () => applyFxSnapshot({ lut: 'noir_horror', shape: 'warning_triangle', matte: 'circle', glow: 0.08, chroma: 0.4, wave: 0.25, grain: 0.45, vig: 0.72, tilt: 0, rigView: 'three_quarter', rigEmotion: 'fear', rigMotion: 'fear_tremble', rigWeather: 'fog', rigMseed: 666, camOverride: false, camZoom: 1.08, camPanX: 0, camBlur: 0 }, true));
-  $('btn-fx-preset-cartoon')?.addEventListener('click', () => applyFxSnapshot({ lut: 'kodak_warm', shape: 'speech_bubble', matte: 'none', glow: 0.28, chroma: 0, wave: 0, grain: 0.06, vig: 0.16, tilt: 0, rigView: 'three_quarter', rigEmotion: 'joy', rigMotion: 'open_hand_plea', rigWeather: 'rain', rigMseed: 42, camOverride: false, camZoom: 1, camPanX: 0, camBlur: 0 }, true));
-  $('btn-fx-preset-shorts')?.addEventListener('click', () => applyFxSnapshot({ lut: 'shorts_punch', shape: 'lightning_bolt', matte: 'none', glow: 0.36, chroma: 0.22, wave: 0.1, grain: 0.06, vig: 0.24, tilt: 4, rigView: 'three_quarter', rigEmotion: 'urgency', rigMotion: 'point_callout', rigWeather: 'sparks', rigMseed: 777, camOverride: false, camZoom: 1.12, camPanX: 0, camBlur: 0 }, true));
+  $('lipsync-file')?.addEventListener('change', async (ev) => {
+    const file = ev.target.files?.[0];
+    if (!file) return;
+    try {
+      if ($('lipsync-status')) $('lipsync-status').textContent = 'Analyzing RMS at 12 Hz…';
+      const result = await analyzeAudioFileLipSync(file, 12);
+      entState.lipSyncCues = result.cues;
+      if ($('lipsync-status')) $('lipsync-status').textContent = `${result.fileName}: ${result.cues.length} cues (${result.duration}s @ 12 Hz)`;
+      updateFxJsonOut();
+      getBridge().setStatus(`Audio lip-sync ready: ${result.cues.length} mouth shapes @ 12 Hz (no Python needed).`);
+    } catch (err) {
+      if ($('lipsync-status')) $('lipsync-status').textContent = err.message;
+      getBridge().setStatus(`Lip-sync error: ${err.message}`, true);
+    }
+  });
+
+  $('btn-lipsync-dl')?.addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify(entState.lipSyncCues, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'mouth.json';
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  $('btn-load-pack-stats')?.addEventListener('click', async () => {
+    try {
+      const pack = await fetchJson('/api/engine/production-pack');
+      if ($('dir-cast-out')) $('dir-cast-out').textContent = JSON.stringify(pack, null, 2);
+      getBridge().setStatus(`Loaded production pack stats (${pack.profiles.soft_drama?.totalShots || 0} drama + ${pack.profiles.bold_comedy?.totalShots || 0} comedy shots).`);
+    } catch (err) {
+      getBridge().setStatus(err.message, true);
+    }
+  });
+
+  $('btn-fx-preset-doc')?.addEventListener('click', () => applyFxSnapshot({ lut: 'dhruv_clean', shape: 'map_pin', matte: 'letterbox', glow: 0.12, chroma: 0, wave: 0, grain: 0.12, vig: 0.34, tilt: 0, rigView: 'front', rigEmotion: 'calm_focus', rigMotion: 'doc_emphasis', rigWeather: 'none', rigMseed: 108, rigArtStyle: 'soft', rigFraming: 'medium', camOverride: false, camZoom: 1, camPanX: 0, camBlur: 0 }, true));
+  $('btn-fx-preset-horror')?.addEventListener('click', () => applyFxSnapshot({ lut: 'noir_horror', shape: 'warning_triangle', matte: 'circle', glow: 0.08, chroma: 0.4, wave: 0.25, grain: 0.45, vig: 0.72, tilt: 0, rigView: 'three_quarter', rigEmotion: 'fear', rigMotion: 'fear_tremble', rigWeather: 'fog', rigMseed: 666, rigArtStyle: 'soft', rigFraming: 'close_up', camOverride: false, camZoom: 1.08, camPanX: 0, camBlur: 0 }, true));
+  $('btn-fx-preset-cartoon')?.addEventListener('click', () => applyFxSnapshot({ lut: 'kodak_warm', shape: 'speech_bubble', matte: 'none', glow: 0.28, chroma: 0, wave: 0, grain: 0.06, vig: 0.16, tilt: 0, rigView: 'three_quarter', rigEmotion: 'joy', rigMotion: 'open_hand_plea', rigWeather: 'rain', rigMseed: 42, rigArtStyle: 'bold', rigFraming: 'medium', camOverride: false, camZoom: 1, camPanX: 0, camBlur: 0 }, true));
+  $('btn-fx-preset-shorts')?.addEventListener('click', () => applyFxSnapshot({ lut: 'shorts_punch', shape: 'lightning_bolt', matte: 'none', glow: 0.36, chroma: 0.22, wave: 0.1, grain: 0.06, vig: 0.24, tilt: 4, rigView: 'three_quarter', rigEmotion: 'urgency', rigMotion: 'point_callout', rigWeather: 'sparks', rigMseed: 777, rigArtStyle: 'bold', rigFraming: 'close_up', camOverride: false, camZoom: 1.12, camPanX: 0, camBlur: 0 }, true));
 }
 
 wireEnterprise();

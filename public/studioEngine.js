@@ -275,6 +275,8 @@ async function generateBatch() {
 async function runAutoDirect() {
   const title = $('dir-title')?.value || 'Auto Story';
   const style = $('dir-style')?.value || 'cartoon';
+  const paceProfile = $('dir-pace')?.value || 'soft_drama';
+  const artStyle = $('dir-artstyle')?.value || 'auto';
   const lang = $('dir-lang')?.value || 'en';
   const docLayout = $('dir-layout')?.value || 'none';
   const aspect = style === 'shorts' ? '9:16' : ($('global-aspect')?.value || '16:9');
@@ -283,13 +285,15 @@ async function runAutoDirect() {
     getBridge().setStatus('Auto-directing script offline…');
     const res = await fetchJson('/api/engine/auto-direct', {
       method: 'POST',
-      body: JSON.stringify({ title, style, aspect, docLayout, lang, script: $('dir-script')?.value || '', ramSafe }),
+      body: JSON.stringify({ title, style, paceProfile, artStyle, aspect, docLayout, lang, script: $('dir-script')?.value || '', ramSafe }),
     });
     if ($('global-aspect')) $('global-aspect').value = res.aspect || aspect;
     $('cinema-stage')?.classList.toggle('aspect-9-16', (res.aspect || aspect) === '9:16');
     $('dir-json-out').textContent = JSON.stringify(res.scenesJson, null, 2);
     $('dir-cast-out').textContent = JSON.stringify({
       style,
+      paceProfile: res.paceProfile || paceProfile,
+      artStyle: res.artStyle || artStyle,
       aspect: res.aspect || aspect,
       docLayout,
       ramSafe,
