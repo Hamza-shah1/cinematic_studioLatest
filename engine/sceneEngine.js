@@ -87,12 +87,14 @@ function escapeAttr(val) {
  * Story-to-Timeline Auto-Director: converts raw script text into structured
  * Scene JSON blueprints AND a Studio-compatible script.txt using local rules only.
  */
-export function autoDirectScript(rawText, vault, options = {}) {
-  const style = ['cartoon', 'horror', 'documentary'].includes(options.style) ? options.style : 'cartoon';
+export function autoDirectScript(rawText, vault, options = {}, bgVault = null) {
+  const style = ['cartoon', 'horror', 'documentary', 'shorts'].includes(options.style) ? options.style : 'cartoon';
+  const aspect = options.aspect === '9:16' || style === 'shorts' ? '9:16' : '16:9';
   const title = String(options.title || `Auto ${style.charAt(0).toUpperCase() + style.slice(1)} Story`).trim();
   const lang = options.lang === 'ur' ? 'ur' : 'en';
   const ramSafe = Boolean(options.ramSafe);
-  const projectType = style === 'cartoon' ? 'kids' : style;
+  const projectType = style === 'cartoon' || style === 'shorts' ? 'kids' : style;
+  const docLayout = ['none', 'callout', 'split', 'evidence', 'map_pin'].includes(options.docLayout) ? options.docLayout : (style === 'documentary' ? 'callout' : 'none');
 
   const lines = String(rawText || '')
     .split(/\r?\n/)
@@ -103,9 +105,8 @@ export function autoDirectScript(rawText, vault, options = {}) {
     throw new Error('Please enter at least one story line or paragraph to auto-direct.');
   }
 
-  // Cast deterministic lead & supporting characters from the Vault
-  const castLead = vault.findByStyleAndRole(style, style === 'cartoon' ? 'hero_kid' : style === 'horror' ? 'survivor' : 'founder', 0);
-  const castSupport = vault.findByStyleAndRole(style, style === 'cartoon' ? 'sage' : style === 'horror' ? 'apparition' : 'analyst', 1);
+  const castLead = vault.findByStyleAndRole(style, style === 'cartoon' ? 'hero_kid' : style === 'horror' ? 'survivor' : style === 'shorts' ? 'creator_host' : 'founder', 0);
+  const castSupport = vault.findByStyleAndRole(style, style === 'cartoon' ? 'sage' : style === 'horror' ? 'apparition' : style === 'shorts' ? 'explainer' : 'analyst', 1);
   const castThird = vault.findByStyleAndRole(style, style === 'cartoon' ? 'bully' : style === 'horror' ? 'shadow_figure' : 'journalist', 2);
   const castPool = [castLead, castSupport, castThird];
 
@@ -115,26 +116,50 @@ export function autoDirectScript(rawText, vault, options = {}) {
 
   lines.slice(0, 16).forEach((rawLine, idx) => {
     const { speaker, text } = detectSpeaker(rawLine);
-    const analysis = analyzeLineMood(text, style);
-    const env = pickEnvironment(style, analysis.mood, idx);
+    const analysis = analyzeLineMood(text, style === 'shorts' ? 'documentary' : style);
+    const env = pickEnvironment(style === 'shorts' ? 'documentary' : style, analysis.mood, idx);
+    const bgSeed = bgVault ? bgVault.matchForText(text, style) : null;
     const primaryActor = castPool[idx % castPool.length];
-    const secondaryActor = idx % 2 === 1 ? castPool[(idx + 1) % castPool.length] : null;
-    const duration = estimateSeconds(text);
-    const intensity = analysis.mood === 'action_chase' || analysis.mood === 'horror_fear' ? 0.65 : 0.35;
+    const secondaryActor = idx % 2 === 1 && aspect === '16:9' ? castPool[(idx + 1) % castPool.length] : null;
+    const duration = aspect === '9:16' ? Math.max(2.6, Math.round(estimateSeconds(text) * 0.72 * 10) / 10) : estimateSeconds(text);
+    const intensity = analysis.mood === 'action_chase' || analysis.mood === 'horror_fear' || style === 'shorts' ? 0.65 : 0.35;
     const particle = ramSafe && env.defaultParticle === 'rain' ? 'rain' : (analysis.particle !== 'none' ? analysis.particle : env.defaultParticle);
-    const shotLabel = `${env.label} · ${analysis.camera.replace(/_/g, ' ')}`;
+    const camera = style === 'shorts' && idx === 0 ? 'jump_pulse' : analysis.camera;
+    const shotLabel = `${bgSeed ? bgSeed.name : env.label} · ${camera.replace(/_/g, ' ')}`;
+    const fxId = style === 'horror' ? 'horror_noir' : style === 'documentary' ? 'doc_editorial' : style === 'shorts' ? 'shorts_punch' : 'cartoon_vibrant';
+
+    const emotionByMood = {
+      horror_fear: 'fear',
+      storm: 'urgency',
+      action_chase: 'urgency',
+      surprise_reveal: 'shock',
+      data_brief: 'calm_focus',
+      joy_finale: 'joy',
+      editorial: 'calm_focus',
+      story_calm: 'joy',
+    };
+    const emotion = emotionByMood[analysis.mood] || (style === 'horror' ? 'fear' : style === 'documentary' ? 'calm_focus' : 'joy');
+    const viewCycle = ['three_quarter', 'front', 'three_quarter', 'profile'];
+    const viewAngle = style === 'documentary' ? (idx % 2 === 0 ? 'front' : 'three_quarter') : viewCycle[idx % viewCycle.length];
+    const motionVariantSeed = ((idx * 173 + text.length * 19 + 7) % 2000) + 1;
 
     const sceneSpec = {
-      schema: 'scene.v1',
+      schema: 'scene.v2',
       id: `s${String(idx + 1).padStart(3, '0')}`,
       start: Math.round(cursor * 100) / 100,
       duration,
       style,
+      aspect,
       mood: analysis.mood,
+      emotion,
+      viewAngle,
       environment: env.id,
+      bgSeed: bgSeed?.id || null,
       particle,
-      camera: analysis.camera,
+      camera,
       transition: analysis.transition,
+      docLayout,
+      fxPreset: fxId,
       actors: [
         {
           id: primaryActor.id,
@@ -142,6 +167,9 @@ export function autoDirectScript(rawText, vault, options = {}) {
           slot: secondaryActor ? 'left' : 'center',
           motion: analysis.motion,
           overlay: analysis.overlay,
+          motionVariantSeed,
+          emotion,
+          viewAngle,
           blend: intensity,
         },
         ...(secondaryActor
@@ -151,6 +179,9 @@ export function autoDirectScript(rawText, vault, options = {}) {
               slot: 'right',
               motion: 'idle',
               overlay: 'look_around',
+              motionVariantSeed: ((motionVariantSeed + 311) % 2000) + 1,
+              emotion: style === 'horror' ? 'skepticism' : 'calm_focus',
+              viewAngle: 'three_quarter',
               blend: 0.25,
             }]
           : []),
@@ -164,16 +195,23 @@ export function autoDirectScript(rawText, vault, options = {}) {
     const tagVars = [
       `env="${escapeAttr(env.id)}"`,
       `style="${style}"`,
+      `aspect="${aspect}"`,
       `mood="${escapeAttr(analysis.mood)}"`,
-      `camera="${escapeAttr(analysis.camera)}"`,
+      `camera="${escapeAttr(camera)}"`,
       `particle="${escapeAttr(particle)}"`,
       `motion="${escapeAttr(analysis.motion)}"`,
       `overlay="${escapeAttr(analysis.overlay)}"`,
       `blend="${intensity}"`,
       `actor="${escapeAttr(primaryActor.id)}"`,
       ...(secondaryActor ? [`actor2="${escapeAttr(secondaryActor.id)}"`] : []),
+      ...(bgSeed ? [`bgSeed="${escapeAttr(bgSeed.id)}"`] : []),
       `speaker="${escapeAttr(speaker || primaryActor.shortName)}"`,
       `label="${escapeAttr(shotLabel)}"`,
+      `docLayout="${docLayout}"`,
+      `fxPreset="${fxId}"`,
+      `emotion="${escapeAttr(emotion)}"`,
+      `viewAngle="${escapeAttr(viewAngle)}"`,
+      `motionVariantSeed="${motionVariantSeed}"`,
       `lowRam="${ramSafe ? '1' : '0'}"`,
       `headline="${escapeAttr(text.length > 62 ? text.slice(0, 62) + '…' : text)}"`,
     ];
@@ -183,9 +221,11 @@ export function autoDirectScript(rawText, vault, options = {}) {
   return {
     title,
     style,
+    aspect,
     projectType,
     lang,
     ramSafe,
+    docLayout,
     totalDuration: Math.round(cursor * 100) / 100,
     cast: castPool.map((c) => ({ id: c.id, name: c.name, role: c.role, style: c.style })),
     scenes: scenesJson,

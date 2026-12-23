@@ -16,6 +16,7 @@
       <button class="tab active" data-tab="watch" role="tab" aria-selected="true">Watch Story</button>
       <button class="tab" data-tab="vault" role="tab" aria-selected="false">Vault</button>
       <button class="tab" data-tab="director" role="tab" aria-selected="false">Auto-Director</button>
+      <button class="tab" data-tab="fx" role="tab" aria-selected="false">FX Nodes</button>
       <button class="tab" data-tab="scenes" role="tab" aria-selected="false">Scenes</button>
       <button class="tab" data-tab="script" role="tab" aria-selected="false">Script</button>
       <button class="tab" data-tab="timeline" role="tab" aria-selected="false">Timeline</button>
@@ -33,6 +34,14 @@
     <div class="subbar">
       <div class="meta-line" id="active-project-badge">Loading project…</div>
       <div class="subbar-right">
+        <div class="row-compact">
+          <button type="button" id="btn-undo" title="Undo (Ctrl+Z)">Undo</button>
+          <button type="button" id="btn-redo" title="Redo (Ctrl+Y)">Redo</button>
+          <select id="global-aspect" class="compact-select" aria-label="Aspect Ratio">
+            <option value="16:9">16:9 Long-Form</option>
+            <option value="9:16">9:16 Shorts</option>
+          </select>
+        </div>
         <label class="inline-check ram-toggle" title="Low-RAM Preview Mode: 640x360 @ 15fps, pooled particles reduced, 1 concurrent export chunk">
           <input id="ram-safe-toggle" type="checkbox" />
           RAM Safe Mode
@@ -102,14 +111,14 @@
               <option value="cartoon">Cartoon</option>
               <option value="horror">Horror</option>
               <option value="documentary">Documentary</option>
+              <option value="shorts">Shorts</option>
             </select>
           </label>
           <label>Batch Size
             <select id="vault-batch-size">
               <option value="500">500</option>
-              <option value="600" selected>600</option>
               <option value="2000">2,000</option>
-              <option value="5000">5,000</option>
+              <option value="5000" selected>5,000</option>
               <option value="10000">10,000</option>
             </select>
           </label>
@@ -146,10 +155,168 @@
           <label>Blend Intensity (<span id="vi-blend-lbl">0.35</span>)
             <input id="vi-blend" type="range" min="0" max="1" step="0.05" value="0.35" />
           </label>
+          <div class="pin-row">
+            <span class="muted">Lock/Pin Traits:</span>
+            <label class="inline-check"><input type="checkbox" class="pin-chk" value="head" /> Head</label>
+            <label class="inline-check"><input type="checkbox" class="pin-chk" value="hair" /> Hair</label>
+            <label class="inline-check"><input type="checkbox" class="pin-chk" value="outfit" /> Outfit</label>
+            <label class="inline-check"><input type="checkbox" class="pin-chk" value="prop" /> Prop</label>
+            <label class="inline-check"><input type="checkbox" class="pin-chk" value="palette" /> Palette</label>
+          </div>
           <div class="row-actions">
-            <button id="btn-vi-copy">Copy Blueprint JSON</button>
+            <button type="button" id="btn-vi-reroll" class="primary">Reroll Unpinned</button>
+            <button type="button" id="btn-vi-copy">Copy Blueprint JSON</button>
           </div>
           <pre id="vi-json" class="code-box vi-json"></pre>
+        </aside>
+      </div>
+
+      <div class="card">
+        <div class="preview-header" style="margin-bottom:10px;">
+          <h3>Background Scene Seed Vault (5,000+)</h3>
+          <div class="row-compact">
+            <select id="bg-style" class="compact-select">
+              <option value="all">All Styles</option>
+              <option value="cartoon">Cartoon</option>
+              <option value="horror">Horror</option>
+              <option value="documentary">Documentary</option>
+              <option value="shorts">Shorts</option>
+            </select>
+            <select id="bg-cat" class="compact-select">
+              <option value="all">All Categories</option>
+              <option value="interior">Interior</option>
+              <option value="street">Street</option>
+              <option value="forest">Forest</option>
+              <option value="lab">Lab</option>
+              <option value="historical_map">Historical Map</option>
+              <option value="horror_room">Horror Room</option>
+              <option value="studio_set">Studio Set</option>
+              <option value="shorts_neon">Shorts Neon</option>
+            </select>
+            <button type="button" id="btn-bg-synth">Synth Random Seed</button>
+          </div>
+        </div>
+        <div class="vault-grid" id="bg-grid"></div>
+        <p class="muted" id="bg-stats" style="margin-top:8px;">Loading 5,000+ background scene seeds…</p>
+      </div>
+    </section>
+
+    <!-- 0d. FX Nodes Rack (Alight Motion + AE + DaVinci Equivalents) -->
+    <section class="panel" id="tab-fx">
+      <div class="fx-layout">
+        <div class="stack">
+          <div class="fx-stage-wrap" id="fx-stage-wrap">
+            <canvas id="fx-canvas" width="640" height="360"></canvas>
+          </div>
+          <div class="row-actions">
+            <button type="button" id="btn-fx-preset-doc" class="primary">Documentary Clean</button>
+            <button type="button" id="btn-fx-preset-horror">Horror Noir</button>
+            <button type="button" id="btn-fx-preset-cartoon">Cartoon Vibrant</button>
+            <button type="button" id="btn-fx-preset-shorts">Shorts 9:16 Punch</button>
+          </div>
+          <label>Live FX Stack + Camera Override JSON
+            <pre id="fx-json-out" class="code-box"></pre>
+          </label>
+        </div>
+
+        <aside class="card stack fx-rack">
+          <h3>FX Nodes &amp; Camera Override</h3>
+          <div class="grid-2">
+            <label>DaVinci LUT
+              <select id="fx-lut">
+                <option value="neutral">Neutral Rec.709</option>
+                <option value="dhruv_clean" selected>Doc Clean</option>
+                <option value="teal_orange">Teal &amp; Orange</option>
+                <option value="noir_horror">Noir Horror</option>
+                <option value="kodak_warm">Kodak Warm</option>
+                <option value="shorts_punch">Shorts Punch</option>
+              </select>
+            </label>
+            <label>AutoDraw Shape
+              <select id="fx-shape">
+                <option value="none">None</option>
+                <option value="map_pin" selected>Map Pin</option>
+                <option value="arrow_callout">Arrow Callout</option>
+                <option value="evidence_card">Evidence Card</option>
+                <option value="speech_bubble">Speech Bubble</option>
+                <option value="lightning_bolt">Lightning Bolt</option>
+                <option value="warning_triangle">Warning Triangle</option>
+                <option value="magnifying_glass">Magnifying Glass</option>
+                <option value="chart_sparkline">Chart Sparkline</option>
+              </select>
+            </label>
+          </div>
+          <label>Mask Matte (AE)
+            <select id="fx-matte">
+              <option value="none">None</option>
+              <option value="letterbox" selected>Letterbox 2.35:1</option>
+              <option value="circle">Circle Iris</option>
+              <option value="split">Split Screen Guide</option>
+            </select>
+          </label>
+          <label>Glow (Alight) <input id="fx-glow" type="range" min="0" max="1" step="0.05" value="0.15" /></label>
+          <label>Chromatic Split (Alight) <input id="fx-chroma" type="range" min="0" max="1" step="0.05" value="0" /></label>
+          <label>Wave Warp / Oscillate (Alight) <input id="fx-wave" type="range" min="0" max="1" step="0.05" value="0" /></label>
+          <label>Film Grain (DaVinci) <input id="fx-grain" type="range" min="0" max="1" step="0.05" value="0.12" /></label>
+          <label>Vignette (DaVinci) <input id="fx-vig" type="range" min="0" max="1" step="0.05" value="0.34" /></label>
+          <label>3D Card Tilt Y (AE) <input id="fx-tilt" type="range" min="-18" max="18" step="1" value="0" /></label>
+          <hr class="fx-div" />
+          <div class="grid-2">
+            <label>Rig View Angle
+              <select id="rig-view">
+                <option value="three_quarter" selected>3/4 Cocotoon</option>
+                <option value="front">Front View</option>
+                <option value="profile">Side Profile</option>
+              </select>
+            </label>
+            <label>Emotion Blender
+              <select id="rig-emotion">
+                <option value="joy">Joy / Warmth</option>
+                <option value="calm_focus" selected>Calm Focus</option>
+                <option value="anger">Anger</option>
+                <option value="sadness">Sadness</option>
+                <option value="fear">Fear / Dread</option>
+                <option value="shock">Shock / Gasp</option>
+                <option value="smugness">Smugness</option>
+                <option value="skepticism">Skepticism</option>
+                <option value="urgency">Urgency</option>
+              </select>
+            </label>
+          </div>
+          <div class="grid-2">
+            <label>Motion Tier Clip
+              <select id="rig-motion">
+                <option value="idle">A · Idle Breathing</option>
+                <option value="look_around">A · Look Around</option>
+                <option value="skeptic_nod">A · Skeptic Nod</option>
+                <option value="walk">B · Walk Cycle</option>
+                <option value="run">B · Sprint / Run</option>
+                <option value="crouch_sneak">B · Crouch Sneak</option>
+                <option value="talk_gesture" selected>C · Talk &amp; Gesture</option>
+                <option value="open_hand_plea">C · Open-Hand Plea</option>
+                <option value="point_callout">C · Point Callout</option>
+                <option value="doc_emphasis">C · Doc Pointer</option>
+                <option value="fear_tremble">C · Fear Tremble</option>
+                <option value="surprise">C · Surprise Recoil</option>
+              </select>
+            </label>
+            <label>Weather Layer
+              <select id="rig-weather">
+                <option value="rain" selected>Monsoon Rain</option>
+                <option value="none">Clear</option>
+                <option value="fog">Horror Fog</option>
+                <option value="fireflies">Jungle Fireflies</option>
+                <option value="dust">Warm Dust</option>
+                <option value="sparks">Cyber Sparks</option>
+              </select>
+            </label>
+          </div>
+          <label>Motion Variant Seed (1–2,000) <input id="rig-mseed" type="range" min="1" max="2000" step="1" value="108" /></label>
+          <hr class="fx-div" />
+          <label class="inline-check"><input id="cam-override-on" type="checkbox" /> <strong>Take Control / Manual Camera Override</strong></label>
+          <label>Zoom Override <input id="cam-ov-zoom" type="range" min="0.8" max="1.6" step="0.02" value="1" /></label>
+          <label>Pan X Override <input id="cam-ov-panx" type="range" min="-160" max="160" step="2" value="0" /></label>
+          <label>Focus Blur (Rack Focus) <input id="cam-ov-blur" type="range" min="0" max="8" step="0.5" value="0" /></label>
         </aside>
       </div>
     </section>
@@ -165,14 +332,24 @@
             <select id="dir-style">
               <option value="cartoon">Cartoon (AutoDraw / Toon / Coco Proportions)</option>
               <option value="horror">Horror (Fog / Shake / Tension)</option>
-              <option value="documentary">Documentary (Editorial / Callouts)</option>
+              <option value="documentary">Documentary (Callouts / Evidence / Maps)</option>
+              <option value="shorts">Shorts (9:16 Hook Pacing)</option>
             </select>
           </label>
-          <label>Language
-            <select id="dir-lang">
-              <option value="en">en</option>
-              <option value="ur">ur</option>
-            </select>
+          <label>Doc Layout / Aspect
+            <div class="row-compact">
+              <select id="dir-layout">
+                <option value="none">Clean Stage</option>
+                <option value="callout">Doc Callout</option>
+                <option value="evidence">Evidence Card</option>
+                <option value="map_pin">Map Pin</option>
+                <option value="split">Split Screen</option>
+              </select>
+              <select id="dir-lang">
+                <option value="en">en</option>
+                <option value="ur">ur</option>
+              </select>
+            </div>
           </label>
         </div>
         <div class="row-actions" style="margin-top:12px;">
@@ -432,5 +609,6 @@ Chunnu: Look! The glowing umbrella kept the entire village dry and happy.</texta
 
   <script src="/app.js"></script>
   <script type="module" src="/studioEngine.js"></script>
+  <script type="module" src="/enterprise.js"></script>
 </body>
 </html>

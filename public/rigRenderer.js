@@ -1,5 +1,7 @@
-// Shared lightweight Canvas 2D procedural character rig renderer
-// Zero external dependencies, pooled particle array, deterministic & 8GB RAM friendly.
+// Cocotoon TV / Jungle Toons / Documentary-Grade Procedural Canvas 2D Rig Renderer
+// Supports Front / 3/4 / Side Profile views, articulated eyelids, pupils with specular
+// catchlights, sculpted nose/ear depth, layered viseme mouths, glasses reflections,
+// open-hand gestures, and cel-shaded cheek/jaw/neck contours. Zero external deps.
 
 export function evalTrack(track, t, fallback = 0) {
   if (!track) return fallback;
@@ -8,6 +10,26 @@ export function evalTrack(track, t, fallback = 0) {
   const freq = Number(track.freq || 0);
   const offset = Number(track.offset || 0);
   return base + offset + (freq ? Math.sin(t * Math.PI * 2 * freq) * amp : amp);
+}
+
+const EMOTION_DEFAULTS = {
+  joy: { browLift: 3.5, browAngle: -0.08, eyeOpen: 1.05, pupilScale: 1.08, mouthShape: 'smile', blush: 0.28, eyelidDrop: 0.08, headTiltOffset: -0.04, shoulderLift: -2, blinkRate: 0.95 },
+  anger: { browLift: -4.2, browAngle: 0.34, eyeOpen: 0.88, pupilScale: 0.82, mouthShape: 'frown', blush: 0.14, eyelidDrop: 0.24, headTiltOffset: 0.05, shoulderLift: 4, blinkRate: 0.65 },
+  sadness: { browLift: 1.5, browAngle: -0.28, eyeOpen: 0.74, pupilScale: 1.0, mouthShape: 'frown', blush: 0.06, eyelidDrop: 0.34, headTiltOffset: 0.1, shoulderLift: -4, blinkRate: 0.72 },
+  fear: { browLift: 5.2, browAngle: -0.22, eyeOpen: 1.24, pupilScale: 0.64, mouthShape: 'tremble', blush: 0, eyelidDrop: 0, headTiltOffset: -0.06, shoulderLift: 6, blinkRate: 1.35 },
+  shock: { browLift: 6.4, browAngle: -0.1, eyeOpen: 1.3, pupilScale: 0.6, mouthShape: 'shock_o', blush: 0.05, eyelidDrop: 0, headTiltOffset: -0.1, shoulderLift: 7, blinkRate: 0.4 },
+  smugness: { browLift: 2.0, browAngle: 0.14, eyeOpen: 0.76, pupilScale: 0.96, mouthShape: 'smirk', blush: 0.12, eyelidDrop: 0.3, headTiltOffset: -0.09, shoulderLift: 1, blinkRate: 0.78 },
+  skepticism: { browLift: 1.8, browAngle: 0.22, browAsym: 4.5, eyeOpen: 0.84, pupilScale: 0.92, mouthShape: 'skeptic', blush: 0, eyelidDrop: 0.22, headTiltOffset: 0.08, shoulderLift: 2, blinkRate: 0.8 },
+  urgency: { browLift: -2.0, browAngle: 0.2, eyeOpen: 1.12, pupilScale: 0.88, mouthShape: 'ah', blush: 0.04, eyelidDrop: 0.06, headTiltOffset: 0.03, shoulderLift: 5, blinkRate: 1.12 },
+  calm_focus: { browLift: 0.5, browAngle: 0.02, eyeOpen: 0.98, pupilScale: 1.0, mouthShape: 'composed', blush: 0.08, eyelidDrop: 0.06, headTiltOffset: 0, shoulderLift: 0, blinkRate: 0.85 },
+};
+
+function resolveEmotion(opts) {
+  if (opts.emotion && typeof opts.emotion === 'object' && opts.emotion.micro) {
+    return { ...opts.emotion.micro, ...(opts.emotion.secondary || {}) };
+  }
+  const key = typeof opts.emotion === 'string' ? opts.emotion : 'calm_focus';
+  return EMOTION_DEFAULTS[key] || EMOTION_DEFAULTS.calm_focus;
 }
 
 export function drawProceduralCharacter(ctx, bp, opts = {}) {
@@ -19,40 +41,53 @@ export function drawProceduralCharacter(ctx, bp, opts = {}) {
   const facing = opts.facing === -1 ? -1 : 1;
   const motion = opts.motion || {};
   const speaking = Boolean(opts.speaking);
+  const viewAngle = ['front', 'three_quarter', 'profile'].includes(opts.viewAngle)
+    ? opts.viewAngle
+    : (bp.style === 'cartoon' ? 'three_quarter' : 'three_quarter');
+  const emo = resolveEmotion(opts);
+
   const p = bp.palette;
-  const pr = bp.proportions || { headScale: 1.15, bodyHeight: 0.9, shoulderWidth: 1, armLength: 1, eyeSpacing: 1, outlineWidth: 2.6 };
+  const pr = bp.proportions || { headScale: 1.15, bodyHeight: 0.92, shoulderWidth: 1, armLength: 1, eyeSpacing: 1, outlineWidth: 2.6 };
   const parts = bp.parts || {};
   const style = bp.style || 'cartoon';
   const strokeCol = p.outline || '#0b1120';
-  const lw = Math.max(1.2, pr.outlineWidth || 2.5);
+  const lw = Math.max(1.4, pr.outlineWidth || 2.6);
 
   const bob = evalTrack(motion.bodyBob, t, 0);
   const torsoTilt = evalTrack(motion.torsoTilt, t, 0);
-  const headTilt = evalTrack(motion.headTilt, t, 0);
+  const headTilt = evalTrack(motion.headTilt, t, 0) + (emo.headTiltOffset || 0);
   const armL = evalTrack(motion.armSwingL, t, 0.16);
-  const armR = evalTrack(motion.armSwingR, t, -0.16);
+  const armR = evalTrack(motion.armSwingR, t, -0.22);
   const legS = evalTrack(motion.legSwing, t, 0);
+  const openHand = Boolean(opts.openHand ?? motion.openHand ?? (style === 'cartoon' || style === 'documentary' || style === 'shorts'));
   const jitterAmp = Number(motion.jitter?.amp || 0);
   const jx = jitterAmp ? Math.sin(t * 95) * jitterAmp : 0;
   const jy = jitterAmp ? Math.cos(t * 112) * (jitterAmp * 0.5) : 0;
-  const mouthOpen = speaking ? Math.max(0.18, Math.abs(Math.sin(t * 11)) * 0.95) : Math.max(0, evalTrack(motion.mouthOpen, t, 0));
-  const blinkPhase = (t * 0.72 + (bp.seed % 7) * 0.31) % 3.4;
-  const isBlinking = blinkPhase > 3.24;
+  const mouthOpen = speaking
+    ? Math.max(0.16, Math.abs(Math.sin(t * 10.5)) * 0.92)
+    : Math.max(0, evalTrack(motion.mouthOpen, t, 0));
 
-  const torsoH = 56 * (pr.bodyHeight || 1);
-  const shoulderW = 24 * (pr.shoulderWidth || 1);
+  const blinkSpeed = 0.7 * (emo.blinkRate || 1);
+  const blinkPhase = (t * blinkSpeed + ((bp.seed || 1) % 7) * 0.37) % 3.4;
+  const isBlinking = blinkPhase > 3.22;
+
+  const torsoH = 58 * (pr.bodyHeight || 1);
+  const shoulderW = (viewAngle === 'profile' ? 16 : viewAngle === 'three_quarter' ? 22 : 25) * (pr.shoulderWidth || 1);
   const legL = 42 * (pr.bodyHeight || 1);
   const armLen = 36 * (pr.armLength || 1);
-  const headR = 25 * (pr.headScale || 1.1);
+  const headR = 26 * (pr.headScale || 1.12);
+
+  // Subtle view shift for Cocotoon 3/4 & side profile depth
+  const faceShift = viewAngle === 'profile' ? headR * 0.28 : viewAngle === 'three_quarter' ? headR * 0.14 : 0;
 
   ctx.save();
   ctx.translate(x + jx, y + jy);
 
-  // Soft ground shadow
+  // Soft elliptical contact shadow
   ctx.save();
-  ctx.fillStyle = style === 'horror' ? 'rgba(0,0,0,0.52)' : 'rgba(15,23,42,0.28)';
+  ctx.fillStyle = style === 'horror' ? 'rgba(0,0,0,0.58)' : 'rgba(15,23,42,0.32)';
   ctx.beginPath();
-  ctx.ellipse(0, 0, 28 * scale, 7 * scale, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 0, 30 * scale, 7.5 * scale, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
@@ -61,304 +96,525 @@ export function drawProceduralCharacter(ctx, bp, opts = {}) {
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
-  // Helper to draw articulated limb segment
-  const drawLimb = (ox, oy, ang, len, width, color, shoe = false) => {
+  const drawLimb = (ox, oy, ang, len, width, color, shoe = false, handMode = 'none') => {
     ctx.save();
     ctx.translate(ox, oy);
     ctx.rotate(ang);
+    // Crisp dark ink outer contour
     ctx.strokeStyle = strokeCol;
-    ctx.lineWidth = width + lw * 1.4;
+    ctx.lineWidth = width + lw * 1.45;
     ctx.beginPath();
     ctx.moveTo(0, 0);
     ctx.lineTo(0, len);
     ctx.stroke();
+    // Base fill
     ctx.strokeStyle = color;
     ctx.lineWidth = width;
     ctx.beginPath();
     ctx.moveTo(0, 0);
     ctx.lineTo(0, len);
     ctx.stroke();
+    // Cel rim highlight on upper edge
+    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+    ctx.lineWidth = Math.max(1.2, width * 0.22);
+    ctx.beginPath();
+    ctx.moveTo(width * 0.22, 3);
+    ctx.lineTo(width * 0.22, len - 4);
+    ctx.stroke();
+
     if (shoe) {
       ctx.fillStyle = p.secondary || '#1e293b';
       ctx.strokeStyle = strokeCol;
       ctx.lineWidth = lw;
       ctx.beginPath();
-      ctx.ellipse(4, len + 2, 10, 5.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(5, len + 2, 11, 5.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.beginPath();
+      ctx.ellipse(7, len - 0.5, 4.5, 1.8, -0.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (handMode === 'open') {
+      drawOpenHand(ctx, 0, len + 2, p, strokeCol, lw, t);
+    } else if (handMode === 'fist') {
+      ctx.fillStyle = p.skin;
+      ctx.strokeStyle = strokeCol;
+      ctx.lineWidth = lw * 0.85;
+      ctx.beginPath();
+      ctx.arc(0, len + 2, 5.8, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
     ctx.restore();
   };
 
-  // Back leg
-  drawLimb(-8, 0, -legS, legL, 10, p.secondary || '#1e3a8a', true);
-  // Front leg
-  drawLimb(8, 0, legS, legL, 10, p.secondary || '#1e3a8a', true);
+  // Back leg & Front leg
+  drawLimb(-7, 0, -legS, legL, 10.5, p.secondary || '#1e3a8a', true);
+  drawLimb(7, 0, legS, legL, 10.5, p.secondary || '#1e3a8a', true);
 
   // Torso group
   ctx.save();
   ctx.rotate(torsoTilt);
+  const sLift = (emo.shoulderLift || 0) * 0.45;
 
-  // Back arm (with sleeve color)
-  drawLimb(-shoulderW + 4, -torsoH + 10, armL, armLen, 8.5, p.primary || '#38bdf8', false);
-  // Back hand
-  ctx.save();
-  ctx.translate(-shoulderW + 4 - Math.sin(armL) * armLen, -torsoH + 10 + Math.cos(armL) * armLen);
-  ctx.fillStyle = p.skin;
-  ctx.strokeStyle = strokeCol;
-  ctx.lineWidth = lw * 0.85;
-  ctx.beginPath();
-  ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.restore();
+  // Back arm
+  drawLimb(-shoulderW + 4, -torsoH + 10 - sLift, armL, armLen, 8.8, p.primary || '#38bdf8', false, openHand ? 'open' : 'fist');
 
-  // Torso body silhouette (rounded stylized tunic/jacket)
+  // Torso silhouette with cel shading
   ctx.fillStyle = p.primary || '#38bdf8';
   ctx.strokeStyle = strokeCol;
   ctx.lineWidth = lw;
   ctx.beginPath();
-  ctx.moveTo(-shoulderW, -torsoH + 6);
-  ctx.quadraticCurveTo(0, -torsoH - 6, shoulderW, -torsoH + 6);
-  ctx.lineTo(shoulderW * 0.86, 4);
-  ctx.quadraticCurveTo(0, 10, -shoulderW * 0.86, 4);
+  ctx.moveTo(-shoulderW, -torsoH + 6 - sLift);
+  ctx.quadraticCurveTo(0, -torsoH - 7 - sLift, shoulderW, -torsoH + 6 - sLift);
+  ctx.lineTo(shoulderW * 0.86, 5);
+  ctx.quadraticCurveTo(0, 12, -shoulderW * 0.86, 5);
+  ctx.closePath();
+  ctx.fill();
+
+  // Left-side shadow band for 3D cutout feel
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = 'rgba(2,6,23,0.18)';
+  ctx.fillRect(-shoulderW - 4, -torsoH - 12, shoulderW * 0.65, torsoH + 30);
+  // Subtle collar shadow
+  ctx.fillStyle = 'rgba(2,6,23,0.14)';
+  ctx.beginPath();
+  ctx.ellipse(0, -torsoH + 4 - sLift, shoulderW * 0.42, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  ctx.stroke();
+
+  // Outfit accents (lapel, collar, scarf, drape)
+  drawOutfitDetail(ctx, parts.outfit, shoulderW, torsoH, sLift, p, strokeCol, lw);
+
+  // Front arm (with open-hand gesture & optional prop)
+  const fhx = shoulderW - 4 - Math.sin(armR) * armLen;
+  const fhy = -torsoH + 10 - sLift + Math.cos(armR) * armLen;
+  drawLimb(shoulderW - 4, -torsoH + 10 - sLift, armR, armLen, 8.8, p.primary || '#38bdf8', false, parts.prop && parts.prop !== 'none' ? 'fist' : (openHand ? 'open' : 'fist'));
+  drawProp(ctx, parts.prop, fhx, fhy, p, strokeCol, lw, t);
+
+  // Neck + jaw cast shadow
+  ctx.fillStyle = p.skin;
+  ctx.strokeStyle = strokeCol;
+  ctx.lineWidth = lw * 0.85;
+  ctx.beginPath();
+  ctx.moveTo(-6, -torsoH - 8 - sLift);
+  ctx.lineTo(6, -torsoH - 8 - sLift);
+  ctx.lineTo(7, -torsoH + 4 - sLift);
+  ctx.quadraticCurveTo(0, -torsoH + 9 - sLift, -7, -torsoH + 4 - sLift);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
-
-  // Subtle outfit trim / lapel / vest accent
-  if (parts.outfit === 'school_uniform' || parts.outfit === 'navy_blazer' || parts.outfit === 'leather_jacket') {
-    ctx.strokeStyle = p.accent || '#fbbf24';
-    ctx.lineWidth = lw * 0.9;
-    ctx.beginPath();
-    ctx.moveTo(-6, -torsoH + 4);
-    ctx.lineTo(0, -torsoH + 22);
-    ctx.lineTo(6, -torsoH + 4);
-    ctx.stroke();
-  } else if (parts.outfit === 'saree_drape' || parts.outfit === 'saffron_robe' || parts.outfit === 'dark_cloak') {
-    ctx.strokeStyle = p.accent || '#f59e0b';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(-shoulderW + 3, -torsoH + 6);
-    ctx.lineTo(shoulderW * 0.72, 2);
-    ctx.stroke();
-  }
-
-  // Front arm
-  drawLimb(shoulderW - 4, -torsoH + 10, armR, armLen, 8.5, p.primary || '#38bdf8', false);
-  const hx = shoulderW - 4 - Math.sin(armR) * armLen;
-  const hy = -torsoH + 10 + Math.cos(armR) * armLen;
-  ctx.fillStyle = p.skin;
-  ctx.strokeStyle = strokeCol;
-  ctx.lineWidth = lw * 0.85;
+  ctx.fillStyle = p.skinShade || 'rgba(0,0,0,0.22)';
   ctx.beginPath();
-  ctx.arc(hx, hy, 5.5, 0, Math.PI * 2);
+  ctx.ellipse(0, -torsoH - 3 - sLift, 6.2, 3.8, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.stroke();
-
-  // Props in front hand
-  drawProp(ctx, parts.prop, hx, hy, p, strokeCol, lw, t);
-
-  // Neck
-  ctx.fillStyle = p.skinShade || p.skin;
-  ctx.fillRect(-5, -torsoH - 6, 10, 12);
 
   // Head group
   ctx.save();
-  ctx.translate(0, -torsoH - 6 - headR * 0.76);
+  ctx.translate(0, -torsoH - 7 - sLift - headR * 0.78);
   ctx.rotate(headTilt);
 
-  // Ears
-  ctx.fillStyle = p.skin;
-  ctx.strokeStyle = strokeCol;
-  ctx.lineWidth = lw * 0.85;
-  ctx.beginPath();
-  ctx.arc(-headR * 0.9, 2, headR * 0.2, 0, Math.PI * 2);
-  ctx.arc(headR * 0.9, 2, headR * 0.2, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
+  // Back ear (for front / 3/4)
+  if (viewAngle !== 'profile') {
+    drawEar(ctx, -headR * (viewAngle === 'three_quarter' ? 0.86 : 0.92), 2, headR * 0.21, -1, p, strokeCol, lw);
+  }
+  // Front/visible ear
+  drawEar(ctx, viewAngle === 'profile' ? -headR * 0.14 : headR * 0.84, 3, headR * (viewAngle === 'profile' ? 0.24 : 0.21), 1, p, strokeCol, lw);
 
-  // Head shape
+  // Head contour
   ctx.fillStyle = p.skin;
   ctx.strokeStyle = strokeCol;
   ctx.lineWidth = lw;
   ctx.beginPath();
-  if (parts.head === 'coco_oval' || parts.head === 'gaunt_oval' || parts.head === 'tall_narrow') {
-    ctx.ellipse(0, 0, headR * 0.86, headR * 1.06, 0, 0, Math.PI * 2);
+  if (viewAngle === 'profile') {
+    ctx.moveTo(-headR * 0.72, -headR * 0.75);
+    ctx.bezierCurveTo(-headR * 0.1, -headR * 1.12, headR * 0.82, -headR * 0.92, headR * 0.82, -headR * 0.18);
+    // Sculpted nose profile bump
+    ctx.lineTo(headR * 1.06, headR * 0.14);
+    ctx.lineTo(headR * 0.82, headR * 0.24);
+    ctx.quadraticCurveTo(headR * 0.88, headR * 0.65, headR * 0.56, headR * 0.92);
+    ctx.quadraticCurveTo(-headR * 0.15, headR * 1.08, -headR * 0.68, headR * 0.66);
+    ctx.bezierCurveTo(-headR * 0.95, headR * 0.25, -headR * 0.98, -headR * 0.4, -headR * 0.72, -headR * 0.75);
+  } else if (parts.head === 'coco_oval' || parts.head === 'gaunt_oval' || parts.head === 'tall_narrow') {
+    ctx.ellipse(0, 0, headR * 0.88, headR * 1.04, 0, 0, Math.PI * 2);
   } else if (parts.head === 'chubby_square' || parts.head === 'editorial_square') {
-    roundRectPath(ctx, -headR * 0.88, -headR * 0.92, headR * 1.76, headR * 1.84, headR * 0.45);
+    roundRectPath(ctx, -headR * 0.88, -headR * 0.92, headR * 1.76, headR * 1.84, headR * 0.46);
   } else if (parts.head === 'soft_pear') {
     ctx.moveTo(0, -headR);
-    ctx.bezierCurveTo(headR * 0.95, -headR, headR * 1.05, headR * 0.85, 0, headR * 0.96);
-    ctx.bezierCurveTo(-headR * 1.05, headR * 0.85, -headR * 0.95, -headR, 0, -headR);
+    ctx.bezierCurveTo(headR * 0.95, -headR, headR * 1.06, headR * 0.85, 0, headR * 0.96);
+    ctx.bezierCurveTo(-headR * 1.06, headR * 0.85, -headR * 0.95, -headR, 0, -headR);
   } else {
     ctx.arc(0, 0, headR * 0.94, 0, Math.PI * 2);
   }
   ctx.fill();
+
+  // Cel-shaded cheek / jaw / forehead depth
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = p.skinShade || 'rgba(120,60,30,0.22)';
+  ctx.globalAlpha = style === 'horror' ? 0.52 : 0.34;
+  ctx.beginPath();
+  ctx.ellipse(-headR * 0.62, headR * 0.28, headR * 0.55, headR * 0.92, 0.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(0, headR * 0.96, headR * 0.85, headR * 0.34, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Warm upper-right rim highlight
+  ctx.globalAlpha = style === 'horror' ? 0.14 : 0.28;
+  ctx.fillStyle = '#fffbeb';
+  ctx.beginPath();
+  ctx.ellipse(headR * 0.35, -headR * 0.52, headR * 0.45, headR * 0.2, -0.35, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
   ctx.stroke();
 
-  // Warm cheek blush for cartoon
-  if (style === 'cartoon') {
-    ctx.fillStyle = 'rgba(244,63,94,0.18)';
+  // Cheek blush modulated by Emotion Blender
+  const blushAlpha = Math.max(0, Math.min(0.45, (emo.blush || 0) + (style === 'cartoon' ? 0.1 : 0)));
+  if (blushAlpha > 0.02) {
+    ctx.fillStyle = `rgba(244,63,94,${blushAlpha})`;
+    if (viewAngle === 'profile') {
+      ctx.beginPath();
+      ctx.ellipse(faceShift + headR * 0.18, headR * 0.24, headR * 0.2, headR * 0.11, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.ellipse(faceShift - headR * 0.42, headR * 0.24, headR * 0.18, headR * 0.1, 0, 0, Math.PI * 2);
+      ctx.ellipse(faceShift + headR * 0.42, headR * 0.24, headR * 0.18, headR * 0.1, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Sculpted nose for front / 3/4 views
+  if (viewAngle !== 'profile') {
+    ctx.strokeStyle = strokeCol;
+    ctx.fillStyle = p.skinShade || p.skin;
+    ctx.lineWidth = lw * 0.72;
     ctx.beginPath();
-    ctx.ellipse(-headR * 0.48, headR * 0.24, headR * 0.18, headR * 0.1, 0, 0, Math.PI * 2);
-    ctx.ellipse(headR * 0.48, headR * 0.24, headR * 0.18, headR * 0.1, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.moveTo(faceShift, headR * 0.06);
+    ctx.quadraticCurveTo(faceShift + headR * 0.14, headR * 0.2, faceShift + headR * 0.02, headR * 0.24);
+    ctx.stroke();
   }
 
   // Hair / headwear
-  drawHair(ctx, parts.hair, headR, p, strokeCol, lw, style);
+  drawHair(ctx, parts.hair, headR, p, strokeCol, lw, style, viewAngle);
 
-  // Eyes
-  const ex = headR * 0.34 * (pr.eyeSpacing || 1);
-  const ey = -headR * 0.04;
-  const er = style === 'cartoon' ? headR * 0.2 : headR * 0.14;
-  [-1, 1].forEach((side) => {
-    const cx = side * ex;
+  // Articulated Eyes with eyelids, pupils & specular catchlights
+  const eyeSides = viewAngle === 'profile' ? [1] : [-1, 1];
+  const ex = headR * (viewAngle === 'three_quarter' ? 0.3 : 0.34) * (pr.eyeSpacing || 1);
+  const ey = -headR * 0.06;
+  const er = (style === 'cartoon' || style === 'shorts' ? headR * 0.21 : headR * 0.15) * (emo.eyeOpen || 1);
+  const gazeX = motion.lookSweep ? Math.sin(t * 2.1) * er * 0.32 : (viewAngle === 'front' ? 0 : er * 0.2);
+
+  for (const side of eyeSides) {
+    const cx = viewAngle === 'profile' ? headR * 0.46 : faceShift + side * ex;
+    const widthScale = viewAngle === 'three_quarter' && side === -1 ? 0.84 : 1;
     if (isBlinking) {
       ctx.strokeStyle = strokeCol;
       ctx.lineWidth = lw;
       ctx.beginPath();
-      ctx.moveTo(cx - er, ey);
-      ctx.lineTo(cx + er, ey);
+      ctx.moveTo(cx - er * widthScale, ey + 1);
+      ctx.quadraticCurveTo(cx, ey + 5, cx + er * widthScale, ey + 1);
       ctx.stroke();
-      return;
+      continue;
     }
+
     if (parts.eyes === 'hollow_dark') {
       ctx.fillStyle = '#020617';
       ctx.beginPath();
-      ctx.ellipse(cx, ey, er * 1.05, er * 1.25, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx, ey, er * 1.02 * widthScale, er * 1.2, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = p.accent || '#ef4444';
       ctx.beginPath();
-      ctx.arc(cx, ey, Math.max(1.5, er * 0.25), 0, Math.PI * 2);
+      ctx.arc(cx + gazeX * 0.5, ey, Math.max(1.6, er * 0.28 * (emo.pupilScale || 1)), 0, Math.PI * 2);
       ctx.fill();
     } else {
+      ctx.save();
       ctx.fillStyle = '#ffffff';
       ctx.strokeStyle = strokeCol;
-      ctx.lineWidth = lw * 0.7;
+      ctx.lineWidth = lw * 0.72;
       ctx.beginPath();
-      ctx.ellipse(cx, ey, er, er * (parts.eyes === 'cheeky_half' ? 0.78 : 1.08), 0, 0, Math.PI * 2);
+      ctx.ellipse(cx, ey, er * widthScale, er * 1.08, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.stroke();
-      const pupilR = parts.eyes === 'tiny_pupil' ? er * 0.28 : er * 0.5;
-      const gazeX = motion.lookSweep ? Math.sin(t * 2.1) * er * 0.3 : er * 0.14;
+      ctx.clip();
+
+      // Iris ring + pupil + specular catchlights
+      const pradius = Math.max(2, er * 0.52 * (emo.pupilScale || 1));
+      ctx.fillStyle = style === 'cartoon' ? '#1e3a8a' : '#334155';
+      ctx.beginPath();
+      ctx.arc(cx + gazeX, ey + 0.5, pradius * 1.15, 0, Math.PI * 2);
+      ctx.fill();
+
       ctx.fillStyle = '#0b1120';
       ctx.beginPath();
-      ctx.arc(cx + gazeX, ey + 0.5, pupilR, 0, Math.PI * 2);
+      ctx.arc(cx + gazeX, ey + 0.5, pradius * 0.74, 0, Math.PI * 2);
       ctx.fill();
-      if (style === 'cartoon') {
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(cx + gazeX - pupilR * 0.32, ey - pupilR * 0.34, Math.max(1.2, pupilR * 0.32), 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-  });
 
-  // Glasses accessory
+      // Dual catchlights for Coco / Cocotoon liveliness
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(cx + gazeX - pradius * 0.36, ey - pradius * 0.34, Math.max(1.3, pradius * 0.36), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(cx + gazeX + pradius * 0.28, ey + pradius * 0.28, Math.max(0.8, pradius * 0.18), 0, Math.PI * 2);
+      ctx.fill();
+
+      // Articulated upper eyelid droop (driven by Emotion Blender)
+      const drop = Math.max(0, Math.min(0.65, (emo.eyelidDrop || 0) + (parts.eyes === 'cheeky_half' ? 0.22 : 0)));
+      if (drop > 0.04) {
+        ctx.fillStyle = p.skin;
+        ctx.fillRect(cx - er * 1.2, ey - er * 1.2, er * 2.4, er * 2.1 * drop);
+        ctx.strokeStyle = strokeCol;
+        ctx.lineWidth = lw * 0.75;
+        ctx.beginPath();
+        ctx.moveTo(cx - er * 1.1, ey - er * 1.2 + er * 2.1 * drop);
+        ctx.lineTo(cx + er * 1.1, ey - er * 1.2 + er * 2.1 * drop);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Crisp eye outline
+      ctx.strokeStyle = strokeCol;
+      ctx.lineWidth = lw * 0.72;
+      ctx.beginPath();
+      ctx.ellipse(cx, ey, er * widthScale, er * 1.08, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  // Stylish glasses with diagonal reflection highlight
   if (parts.accessory === 'glasses' || parts.eyes === 'glasses_oval') {
+    ctx.save();
     ctx.strokeStyle = strokeCol;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(-ex - er * 1.25, ey - er * 0.9, er * 2.5, er * 1.8);
-    ctx.strokeRect(ex - er * 1.25, ey - er * 0.9, er * 2.5, er * 1.8);
-    ctx.beginPath();
-    ctx.moveTo(-ex + er * 1.25, ey);
-    ctx.lineTo(ex - er * 1.25, ey);
-    ctx.stroke();
+    ctx.lineWidth = 2.1;
+    for (const side of eyeSides) {
+      const cx = viewAngle === 'profile' ? headR * 0.46 : faceShift + side * ex;
+      const gw = er * 2.35 * (viewAngle === 'three_quarter' && side === -1 ? 0.85 : 1);
+      const gh = er * 1.75;
+      ctx.fillStyle = 'rgba(186,230,253,0.16)';
+      ctx.fillRect(cx - gw * 0.5, ey - gh * 0.5, gw, gh);
+      ctx.strokeRect(cx - gw * 0.5, ey - gh * 0.5, gw, gh);
+      ctx.strokeStyle = 'rgba(255,255,255,0.58)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(cx - gw * 0.3, ey - gh * 0.36);
+      ctx.lineTo(cx - gw * 0.05, ey + gh * 0.2);
+      ctx.stroke();
+      ctx.strokeStyle = strokeCol;
+      ctx.lineWidth = 2.1;
+    }
+    if (viewAngle !== 'profile') {
+      ctx.beginPath();
+      ctx.moveTo(faceShift - ex + er * 1.05, ey);
+      ctx.lineTo(faceShift + ex - er * 1.15, ey);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(headR * 0.26, ey);
+      ctx.lineTo(-headR * 0.14, ey + 2);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   // Bindi
-  if (parts.accessory === 'bindi') {
+  if (parts.accessory === 'bindi' && viewAngle !== 'profile') {
     ctx.fillStyle = '#dc2626';
     ctx.beginPath();
-    ctx.arc(0, -headR * 0.34, 3, 0, Math.PI * 2);
+    ctx.arc(faceShift, -headR * 0.34, 3, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Brows
+  // Articulated Brows driven by Emotion Blender
   if (parts.brows !== 'missing') {
     ctx.strokeStyle = p.hair || strokeCol;
-    ctx.lineWidth = style === 'cartoon' ? 3 : 2.2;
-    const by = ey - er * 1.45;
-    [-1, 1].forEach((side) => {
-      const cx = side * ex;
+    ctx.lineWidth = style === 'cartoon' ? 3.2 : 2.3;
+    const baseBy = ey - er * 1.48 - (emo.browLift || 0);
+    for (const side of eyeSides) {
+      const cx = viewAngle === 'profile' ? headR * 0.44 : faceShift + side * ex;
+      const asym = (side === 1 && emo.browAsym) ? -emo.browAsym : 0;
+      const ang = (emo.browAngle || 0) * side * 12;
       ctx.beginPath();
-      if (parts.brows === 'angry_v' || parts.brows === 'steep_dread') {
-        ctx.moveTo(cx - side * er, by - 4);
-        ctx.lineTo(cx + side * er, by + 3);
-      } else if (parts.brows === 'raised_curious') {
-        ctx.quadraticCurveTo(cx, by - 6, cx + side * er, by - 1);
-      } else {
-        ctx.moveTo(cx - er * 0.9, by);
-        ctx.lineTo(cx + er * 0.9, by - 1);
-      }
+      ctx.moveTo(cx - er * 0.95, baseBy + asym + (side === -1 ? -ang : ang));
+      ctx.quadraticCurveTo(cx, baseBy + asym - 3.5, cx + er * 0.95, baseBy + asym + (side === -1 ? ang : -ang));
       ctx.stroke();
-    });
+    }
   }
 
-  // Mouth (animated lip-sync & mood)
-  const my = headR * 0.42;
-  ctx.strokeStyle = strokeCol;
-  ctx.lineWidth = lw * 0.8;
-  if (mouthOpen > 0.14) {
-    ctx.fillStyle = '#450a0a';
-    ctx.beginPath();
-    ctx.ellipse(0, my, headR * 0.24, Math.max(2.5, headR * 0.18 * mouthOpen), 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-  } else if (parts.mouth === 'smile_arc' || parts.mouth === 'open_grin' || parts.mouth === 'slight_smile') {
-    ctx.beginPath();
-    ctx.arc(0, my - 4, headR * 0.24, 0.2, Math.PI - 0.2);
-    ctx.stroke();
-  } else if (parts.mouth === 'tremble_wave') {
-    ctx.beginPath();
-    ctx.moveTo(-headR * 0.22, my);
-    ctx.quadraticCurveTo(-headR * 0.08, my - 3, 0, my);
-    ctx.quadraticCurveTo(headR * 0.08, my + 3, headR * 0.22, my);
-    ctx.stroke();
-  } else {
-    ctx.beginPath();
-    ctx.moveTo(-headR * 0.2, my);
-    ctx.lineTo(headR * 0.2, my);
-    ctx.stroke();
-  }
+  // Layered Viseme Mouth (driven by lip-sync or Emotion Blender)
+  drawMouth(ctx, viewAngle === 'profile' ? headR * 0.56 : faceShift, headR * 0.44, headR, mouthOpen, emo.mouthShape || parts.mouth, strokeCol, lw);
 
   ctx.restore(); // head
   ctx.restore(); // torso
   ctx.restore(); // root
 }
 
-function drawHair(ctx, hairStyle, headR, p, strokeCol, lw, style) {
+function drawEar(ctx, x, y, r, side, p, strokeCol, lw) {
+  ctx.fillStyle = p.skin;
+  ctx.strokeStyle = strokeCol;
+  ctx.lineWidth = lw * 0.85;
+  ctx.beginPath();
+  ctx.ellipse(x, y, r * 0.78, r * 1.05, side * 0.14, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.strokeStyle = p.skinShade || 'rgba(0,0,0,0.28)';
+  ctx.lineWidth = lw * 0.6;
+  ctx.beginPath();
+  ctx.arc(x - side * r * 0.1, y, r * 0.42, 0.6, Math.PI * 1.5);
+  ctx.stroke();
+}
+
+function drawOpenHand(ctx, x, y, p, strokeCol, lw, t) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(Math.sin(t * 3.1) * 0.12 - 0.15);
+  ctx.fillStyle = p.skin;
+  ctx.strokeStyle = strokeCol;
+  ctx.lineWidth = lw * 0.72;
+  // Palm
+  ctx.beginPath();
+  ctx.ellipse(0, 1, 5.8, 5.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  // Expressive splayed fingers (Cocotoon dramatic gesture)
+  const angles = [-0.85, -0.3, 0.15, 0.58];
+  for (let i = 0; i < angles.length; i += 1) {
+    const a = angles[i];
+    const fl = i === 0 ? 5.2 : 6.8;
+    ctx.beginPath();
+    ctx.moveTo(Math.sin(a) * 3.6, Math.cos(a) * 3.2);
+    ctx.lineTo(Math.sin(a) * (3.6 + fl), Math.cos(a) * (3.2 + fl));
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawOutfitDetail(ctx, outfit, shoulderW, torsoH, sLift, p, strokeCol, lw) {
+  if (outfit === 'school_uniform' || outfit === 'navy_blazer' || outfit === 'leather_jacket' || outfit === 'editorial_sweater') {
+    ctx.strokeStyle = p.accent || '#fbbf24';
+    ctx.lineWidth = lw * 0.85;
+    ctx.beginPath();
+    ctx.moveTo(-7, -torsoH + 3 - sLift);
+    ctx.lineTo(0, -torsoH + 22 - sLift);
+    ctx.lineTo(7, -torsoH + 3 - sLift);
+    ctx.stroke();
+    if (outfit === 'navy_blazer' || outfit === 'school_uniform') {
+      ctx.fillStyle = p.accent || '#ef4444';
+      ctx.beginPath();
+      ctx.moveTo(-2.5, -torsoH + 14 - sLift);
+      ctx.lineTo(2.5, -torsoH + 14 - sLift);
+      ctx.lineTo(4, -torsoH + 34 - sLift);
+      ctx.lineTo(0, -torsoH + 39 - sLift);
+      ctx.lineTo(-4, -torsoH + 34 - sLift);
+      ctx.closePath();
+      ctx.fill();
+    }
+  } else if (outfit === 'saree_drape' || outfit === 'saffron_robe' || outfit === 'dark_cloak') {
+    ctx.strokeStyle = p.accent || '#f59e0b';
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.moveTo(-shoulderW + 4, -torsoH + 6 - sLift);
+    ctx.lineTo(shoulderW * 0.72, 3);
+    ctx.stroke();
+  }
+}
+
+function drawMouth(ctx, mx, my, headR, mouthOpen, shape, strokeCol, lw) {
+  ctx.save();
+  ctx.strokeStyle = strokeCol;
+  ctx.lineWidth = lw * 0.82;
+  if (mouthOpen > 0.14 || shape === 'shock_o' || shape === 'ah') {
+    const ry = shape === 'shock_o' ? headR * 0.2 : Math.max(3, headR * 0.19 * Math.max(0.45, mouthOpen));
+    const rx = shape === 'shock_o' ? headR * 0.16 : headR * 0.25;
+    ctx.fillStyle = '#450a0a';
+    ctx.beginPath();
+    ctx.ellipse(mx, my, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Upper teeth band
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(mx - rx * 0.65, my - ry * 0.82, rx * 1.3, Math.max(1.8, ry * 0.34));
+    // Tongue highlight
+    ctx.fillStyle = '#e11d48';
+    ctx.beginPath();
+    ctx.ellipse(mx, my + ry * 0.45, rx * 0.56, Math.max(1.8, ry * 0.35), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(mx, my, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (shape === 'smile' || shape === 'smile_arc' || shape === 'open_grin' || shape === 'slight_smile') {
+    ctx.beginPath();
+    ctx.arc(mx, my - 5, headR * 0.25, 0.22, Math.PI - 0.22);
+    ctx.stroke();
+  } else if (shape === 'frown') {
+    ctx.beginPath();
+    ctx.arc(mx, my + 8, headR * 0.22, Math.PI + 0.3, -0.3);
+    ctx.stroke();
+  } else if (shape === 'smirk') {
+    ctx.beginPath();
+    ctx.moveTo(mx - headR * 0.18, my + 1);
+    ctx.quadraticCurveTo(mx + headR * 0.08, my + 3, mx + headR * 0.22, my - 5);
+    ctx.stroke();
+  } else if (shape === 'skeptic') {
+    ctx.beginPath();
+    ctx.moveTo(mx - headR * 0.2, my + 2);
+    ctx.quadraticCurveTo(mx, my - 3, mx + headR * 0.2, my + 1);
+    ctx.stroke();
+  } else if (shape === 'tremble' || shape === 'tremble_wave') {
+    ctx.beginPath();
+    ctx.moveTo(mx - headR * 0.22, my);
+    ctx.quadraticCurveTo(mx - headR * 0.08, my - 3.5, mx, my);
+    ctx.quadraticCurveTo(mx + headR * 0.08, my + 3.5, mx + headR * 0.22, my);
+    ctx.stroke();
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(mx - headR * 0.18, my);
+    ctx.lineTo(mx + headR * 0.18, my);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawHair(ctx, hairStyle, headR, p, strokeCol, lw, style, viewAngle) {
+  ctx.save();
   ctx.fillStyle = p.hair || '#18181b';
   ctx.strokeStyle = strokeCol;
   ctx.lineWidth = lw * 0.85;
   ctx.beginPath();
   if (hairStyle === 'spiky_short' || hairStyle === 'wild_tangle') {
-    ctx.arc(0, -headR * 0.18, headR * 0.96, Math.PI, 0);
+    ctx.arc(viewAngle === 'profile' ? -headR * 0.08 : 0, -headR * 0.2, headR * 0.96, Math.PI, 0);
     ctx.lineTo(headR * 0.5, -headR * 0.55);
-    ctx.lineTo(0, -headR * 1.15);
+    ctx.lineTo(0, -headR * 1.18);
     ctx.lineTo(-headR * 0.45, -headR * 0.58);
     ctx.closePath();
   } else if (hairStyle === 'elder_turban') {
     ctx.fillStyle = p.accent || '#d97706';
-    ctx.ellipse(0, -headR * 0.62, headR * 1.02, headR * 0.52, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, -headR * 0.62, headR * 1.04, headR * 0.54, 0, 0, Math.PI * 2);
   } else if (hairStyle === 'bun_classic') {
     ctx.arc(0, -headR * 0.24, headR * 0.94, Math.PI, 0);
-    ctx.moveTo(headR * 0.35, -headR * 1.15);
-    ctx.arc(0, -headR * 1.12, headR * 0.36, 0, Math.PI * 2);
+    ctx.moveTo(-headR * 0.55, -headR * 0.96);
+    ctx.arc(-headR * 0.35, -headR * 1.06, headR * 0.38, 0, Math.PI * 2);
   } else if (hairStyle === 'curly_puff' || hairStyle === 'curly_tidy') {
-    ctx.arc(-headR * 0.45, -headR * 0.68, headR * 0.44, 0, Math.PI * 2);
+    ctx.arc(-headR * 0.46, -headR * 0.68, headR * 0.44, 0, Math.PI * 2);
     ctx.arc(0, -headR * 0.84, headR * 0.5, 0, Math.PI * 2);
-    ctx.arc(headR * 0.45, -headR * 0.68, headR * 0.44, 0, Math.PI * 2);
+    ctx.arc(headR * 0.44, -headR * 0.68, headR * 0.42, 0, Math.PI * 2);
   } else if (hairStyle === 'hooded') {
-    ctx.arc(0, -headR * 0.1, headR * 1.1, Math.PI * 0.85, Math.PI * 0.15);
+    ctx.arc(0, -headR * 0.1, headR * 1.12, Math.PI * 0.84, Math.PI * 0.16);
   } else {
-    ctx.arc(0, -headR * 0.2, headR * 0.94, Math.PI * 1.02, -0.02);
-    ctx.quadraticCurveTo(0, -headR * 0.42, -headR * 0.92, -headR * 0.2);
+    ctx.arc(viewAngle === 'profile' ? -headR * 0.1 : 0, -headR * 0.22, headR * 0.95, Math.PI * 1.0, -0.02);
+    ctx.quadraticCurveTo(0, -headR * 0.46, -headR * 0.92, -headR * 0.2);
   }
   ctx.fill();
-  if (style === 'cartoon' || hairStyle === 'elder_turban') ctx.stroke();
+  if (style === 'cartoon' || style === 'shorts' || hairStyle === 'elder_turban') ctx.stroke();
+  // Glossy hair highlight arc
+  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(-headR * 0.08, -headR * 0.34, headR * 0.68, Math.PI * 1.2, Math.PI * 1.65);
+  ctx.stroke();
+  ctx.restore();
 }
 
 function drawProp(ctx, prop, hx, hy, p, strokeCol, lw, t) {
@@ -370,19 +626,24 @@ function drawProp(ctx, prop, hx, hy, p, strokeCol, lw, t) {
   if (prop === 'red_umbrella' || prop === 'umbrella_torn') {
     ctx.beginPath();
     ctx.moveTo(0, 6);
-    ctx.lineTo(0, -54);
+    ctx.lineTo(0, -56);
     ctx.stroke();
     ctx.fillStyle = prop === 'umbrella_torn' ? '#450a0a' : '#ef4444';
     ctx.beginPath();
-    ctx.arc(0, -48, 34, Math.PI, 0);
+    ctx.arc(0, -50, 36, Math.PI, 0);
     ctx.closePath();
     ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(-10, -56, 16, Math.PI * 1.1, Math.PI * 1.55);
     ctx.stroke();
   } else if (prop === 'lantern' || prop === 'flicker_lantern') {
     const glow = 0.55 + Math.sin(t * 9) * 0.25;
     ctx.fillStyle = `rgba(251,191,36,${glow * 0.45})`;
     ctx.beginPath();
-    ctx.arc(0, 14, 22, 0, Math.PI * 2);
+    ctx.arc(0, 14, 24, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#fbbf24';
     ctx.fillRect(-6, 6, 12, 16);

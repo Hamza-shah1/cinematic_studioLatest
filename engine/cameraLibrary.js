@@ -1,8 +1,16 @@
-// Reusable Camera Choreography Tracks
+// Reusable Camera Choreography Tracks + Bezier Curves + Autonomous Framing & Override Support
+
+export const BEZIER_PRESETS = {
+  linear: [0, 0, 1, 1],
+  easeInOut: [0.42, 0, 0.58, 1],
+  cinematic: [0.22, 1, 0.36, 1],
+  whipSnap: [0.87, 0, 0.13, 1],
+  dreadSlow: [0.55, 0.05, 0.68, 0.95],
+};
 
 export const CAMERA_TRACKS = {
   static: {
-    schema: 'camera.v1',
+    schema: 'camera.v2',
     id: 'static',
     label: 'Static Locked',
     zoomFrom: 1.0,
@@ -13,10 +21,13 @@ export const CAMERA_TRACKS = {
     panYTo: 0,
     shakeAmp: 0,
     shakeFreq: 0,
+    focusBlur: 0,
+    bezier: BEZIER_PRESETS.linear,
+    keyframes: [{ t: 0, zoom: 1, panX: 0, panY: 0, focusBlur: 0 }, { t: 1, zoom: 1, panX: 0, panY: 0, focusBlur: 0 }],
     parallax: { bg: 0.2, mid: 0.55, fg: 1.05 },
   },
   slow_pan: {
-    schema: 'camera.v1',
+    schema: 'camera.v2',
     id: 'slow_pan',
     label: 'Slow Cinematic Pan',
     zoomFrom: 1.06,
@@ -27,10 +38,13 @@ export const CAMERA_TRACKS = {
     panYTo: -6,
     shakeAmp: 0,
     shakeFreq: 0,
+    focusBlur: 0,
+    bezier: BEZIER_PRESETS.easeInOut,
+    keyframes: [{ t: 0, zoom: 1.06, panX: -42, panY: 0, focusBlur: 0 }, { t: 1, zoom: 1.08, panX: 42, panY: -6, focusBlur: 0 }],
     parallax: { bg: 0.25, mid: 0.62, fg: 1.2 },
   },
   push_in: {
-    schema: 'camera.v1',
+    schema: 'camera.v2',
     id: 'push_in',
     label: 'Dramatic Push-In',
     zoomFrom: 1.0,
@@ -41,10 +55,13 @@ export const CAMERA_TRACKS = {
     panYTo: -14,
     shakeAmp: 0,
     shakeFreq: 0,
+    focusBlur: 0,
+    bezier: BEZIER_PRESETS.cinematic,
+    keyframes: [{ t: 0, zoom: 1.0, panX: 0, panY: 6, focusBlur: 0 }, { t: 1, zoom: 1.22, panX: 0, panY: -14, focusBlur: 0 }],
     parallax: { bg: 0.28, mid: 0.65, fg: 1.25 },
   },
   whip_pan: {
-    schema: 'camera.v1',
+    schema: 'camera.v2',
     id: 'whip_pan',
     label: 'Whip Pan Snap',
     zoomFrom: 1.12,
@@ -56,10 +73,13 @@ export const CAMERA_TRACKS = {
     easing: 'expoOut',
     shakeAmp: 2.5,
     shakeFreq: 18,
+    focusBlur: 2,
+    bezier: BEZIER_PRESETS.whipSnap,
+    keyframes: [{ t: 0, zoom: 1.12, panX: -130, panY: 0, focusBlur: 4 }, { t: 0.25, zoom: 1.1, panX: -14, panY: 0, focusBlur: 1 }, { t: 1, zoom: 1.08, panX: 0, panY: 0, focusBlur: 0 }],
     parallax: { bg: 0.3, mid: 0.72, fg: 1.38 },
   },
   handheld_shake: {
-    schema: 'camera.v1',
+    schema: 'camera.v2',
     id: 'handheld_shake',
     label: 'Handheld Horror Shake',
     zoomFrom: 1.08,
@@ -70,10 +90,47 @@ export const CAMERA_TRACKS = {
     panYTo: 8,
     shakeAmp: 7.5,
     shakeFreq: 16.5,
+    focusBlur: 0,
+    bezier: BEZIER_PRESETS.dreadSlow,
+    keyframes: [{ t: 0, zoom: 1.08, panX: -12, panY: -6, focusBlur: 0 }, { t: 1, zoom: 1.18, panX: 12, panY: 8, focusBlur: 0 }],
     parallax: { bg: 0.28, mid: 0.68, fg: 1.32 },
   },
+  rack_focus: {
+    schema: 'camera.v2',
+    id: 'rack_focus',
+    label: 'Rack Focus Pull',
+    zoomFrom: 1.06,
+    zoomTo: 1.16,
+    panXFrom: 0,
+    panXTo: 0,
+    panYFrom: 0,
+    panYTo: -10,
+    shakeAmp: 0,
+    shakeFreq: 0,
+    focusBlur: 6,
+    bezier: BEZIER_PRESETS.cinematic,
+    keyframes: [{ t: 0, zoom: 1.06, panX: 0, panY: 0, focusBlur: 6 }, { t: 0.4, zoom: 1.12, panX: 0, panY: -5, focusBlur: 0 }, { t: 1, zoom: 1.16, panX: 0, panY: -10, focusBlur: 0 }],
+    parallax: { bg: 0.24, mid: 0.62, fg: 1.28 },
+  },
+  jump_pulse: {
+    schema: 'camera.v2',
+    id: 'jump_pulse',
+    label: 'Beat / Horror Jump Pulse',
+    zoomFrom: 1.02,
+    zoomTo: 1.32,
+    panXFrom: 0,
+    panXTo: 0,
+    panYFrom: 0,
+    panYTo: -18,
+    shakeAmp: 5.5,
+    shakeFreq: 20,
+    focusBlur: 0,
+    bezier: BEZIER_PRESETS.whipSnap,
+    keyframes: [{ t: 0, zoom: 1.02, panX: 0, panY: 0, focusBlur: 0 }, { t: 0.16, zoom: 1.32, panX: 0, panY: -18, focusBlur: 2 }, { t: 1, zoom: 1.12, panX: 0, panY: -6, focusBlur: 0 }],
+    parallax: { bg: 0.3, mid: 0.7, fg: 1.4 },
+  },
   orbit_parallax: {
-    schema: 'camera.v1',
+    schema: 'camera.v2',
     id: 'orbit_parallax',
     label: 'Orbit / Parallax Drift',
     zoomFrom: 1.05,
@@ -85,10 +142,13 @@ export const CAMERA_TRACKS = {
     orbitAmp: 14,
     shakeAmp: 0,
     shakeFreq: 0,
+    focusBlur: 0,
+    bezier: BEZIER_PRESETS.easeInOut,
+    keyframes: [{ t: 0, zoom: 1.05, panX: -36, panY: 10, focusBlur: 0 }, { t: 1, zoom: 1.14, panX: 36, panY: -12, focusBlur: 0 }],
     parallax: { bg: 0.22, mid: 0.64, fg: 1.35 },
   },
   focus_lock: {
-    schema: 'camera.v1',
+    schema: 'camera.v2',
     id: 'focus_lock',
     label: 'Focus-Lock Active Speaker',
     zoomFrom: 1.12,
@@ -100,10 +160,31 @@ export const CAMERA_TRACKS = {
     focusSpeaker: true,
     shakeAmp: 0,
     shakeFreq: 0,
+    focusBlur: 0,
+    bezier: BEZIER_PRESETS.cinematic,
+    keyframes: [{ t: 0, zoom: 1.12, panX: 0, panY: -12, focusBlur: 0 }, { t: 1, zoom: 1.28, panX: 0, panY: -24, focusBlur: 0 }],
     parallax: { bg: 0.24, mid: 0.6, fg: 1.2 },
   },
 };
 
 export function listCameraTracks() {
   return Object.values(CAMERA_TRACKS);
+}
+
+export function autoFrameCamera(text = '', style = 'cartoon', override = null) {
+  if (override && override.enabled) {
+    return {
+      ...CAMERA_TRACKS.static,
+      ...override,
+      override: true,
+    };
+  }
+  const lower = String(text || '').toLowerCase();
+  if (/shock|sudden|scream|boom|crash|jump/.test(lower)) return { ...CAMERA_TRACKS.jump_pulse, override: false };
+  if (/whisper|secret|reveal|focus|clue|mystery/.test(lower)) return { ...CAMERA_TRACKS.rack_focus, override: false };
+  if (/run|chase|panic|fast|whip/.test(lower)) return { ...CAMERA_TRACKS.whip_pan, override: false };
+  if (style === 'horror') return { ...CAMERA_TRACKS.handheld_shake, override: false };
+  if (style === 'documentary') return { ...CAMERA_TRACKS.focus_lock, override: false };
+  if (style === 'shorts') return { ...CAMERA_TRACKS.push_in, override: false };
+  return { ...CAMERA_TRACKS.slow_pan, override: false };
 }

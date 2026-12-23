@@ -1,12 +1,14 @@
 {
   "name": "procedural_stage",
   "types": ["kids", "horror", "documentary", "all"],
-  "min_duration": 2.5,
-  "max_duration": 20.0,
+  "min_duration": 2.0,
+  "max_duration": 24.0,
   "default_transition": "crossfade",
   "variables": [
     { "id": "env", "type": "string", "required": false, "default": "village_sunny" },
+    { "id": "bgSeed", "type": "string", "required": false, "default": "" },
     { "id": "style", "type": "string", "required": false, "default": "cartoon" },
+    { "id": "aspect", "type": "string", "required": false, "default": "16:9" },
     { "id": "mood", "type": "string", "required": false, "default": "story_calm" },
     { "id": "camera", "type": "string", "required": false, "default": "slow_pan" },
     { "id": "particle", "type": "string", "required": false, "default": "dust" },
@@ -18,6 +20,12 @@
     { "id": "speaker", "type": "string", "required": false, "default": "" },
     { "id": "label", "type": "string", "required": false, "default": "" },
     { "id": "headline", "type": "string", "required": false, "default": "" },
+    { "id": "docLayout", "type": "string", "required": false, "default": "none" },
+    { "id": "fxPreset", "type": "string", "required": false, "default": "" },
+    { "id": "smartShape", "type": "string", "required": false, "default": "none" },
+    { "id": "emotion", "type": "string", "required": false, "default": "calm_focus" },
+    { "id": "viewAngle", "type": "string", "required": false, "default": "three_quarter" },
+    { "id": "motionVariantSeed", "type": "number", "required": false, "default": 1 },
     { "id": "lowRam", "type": "string", "required": false, "default": "0" }
   ]
 }

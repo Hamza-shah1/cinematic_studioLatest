@@ -276,17 +276,22 @@ async function runAutoDirect() {
   const title = $('dir-title')?.value || 'Auto Story';
   const style = $('dir-style')?.value || 'cartoon';
   const lang = $('dir-lang')?.value || 'en';
-  const script = $('dir-script')?.value || '';
+  const docLayout = $('dir-layout')?.value || 'none';
+  const aspect = style === 'shorts' ? '9:16' : ($('global-aspect')?.value || '16:9');
   const ramSafe = getBridge().isRamSafe();
   try {
     getBridge().setStatus('Auto-directing script offline…');
     const res = await fetchJson('/api/engine/auto-direct', {
       method: 'POST',
-      body: JSON.stringify({ title, style, lang, script, ramSafe }),
+      body: JSON.stringify({ title, style, aspect, docLayout, lang, script: $('dir-script')?.value || '', ramSafe }),
     });
+    if ($('global-aspect')) $('global-aspect').value = res.aspect || aspect;
+    $('cinema-stage')?.classList.toggle('aspect-9-16', (res.aspect || aspect) === '9:16');
     $('dir-json-out').textContent = JSON.stringify(res.scenesJson, null, 2);
     $('dir-cast-out').textContent = JSON.stringify({
       style,
+      aspect: res.aspect || aspect,
+      docLayout,
       ramSafe,
       totalDurationSec: res.totalDuration,
       assignedCast: res.cast,
@@ -319,6 +324,7 @@ async function queueChunkedExport() {
       body: JSON.stringify({
         quality: getBridge().getExportQuality(),
         ramSafe: getBridge().isRamSafe(),
+        aspect: $('global-aspect')?.value || '16:9',
       }),
     });
     await refreshExportQueue();

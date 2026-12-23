@@ -5,12 +5,15 @@ import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { CharacterVault, generateCharacterBlueprint, getCharacterCacheStats } from './engine/characterFactory.js';
-import { listMotionClips, blendMotions } from './engine/motionLibrary.js';
-import { listCameraTracks } from './engine/cameraLibrary.js';
+import { BackgroundVault, generateBackgroundBlueprint, getBackgroundCacheStats, BG_CATEGORIES } from './engine/backgroundVault.js';
+import { listMotionClips, listMotionTiers, listEmotions, synthesizeMotionVariant, blendMotions, blendEmotionAndMotion, getMotionCacheStats } from './engine/motionLibrary.js';
+import { listCameraTracks, BEZIER_PRESETS, autoFrameCamera } from './engine/cameraLibrary.js';
+import { listFxPresets, listLutPresets, sanitizeFxStack } from './engine/fxPipeline.js';
 import { ENVIRONMENTS, autoDirectScript } from './engine/sceneEngine.js';
 import { ExportQueue } from './engine/exportQueue.js';
 
-const characterVault = new CharacterVault(600);
+const characterVault = new CharacterVault(5000);
+const backgroundVault = new BackgroundVault(5000);
 const exportQueue = new ExportQueue();
 
 const __filename = fileURLToPath(import.meta.url);
@@ -1211,10 +1214,19 @@ app.get('/api/engine/status', (_req, res) => {
   res.json({
     ok: true,
     characters: characterVault.items.length,
-    approxBlueprintKb: Math.round((characterVault.items.length * 640) / 1024),
+    backgrounds: backgroundVault.items.length,
+    approxBlueprintKb: Math.round(((characterVault.items.length * 680) + (backgroundVault.items.length * 560)) / 1024),
     cache: getCharacterCacheStats(),
+    bgCache: getBackgroundCacheStats(),
     motions: listMotionClips().length,
+    motionTiers: listMotionTiers().tiers.length,
+    motionVariantsPerClip: listMotionTiers().variantsPerClip,
+    motionTotalCapacity: listMotionTiers().totalVariantCapacity,
+    motionCache: getMotionCacheStats(),
+    emotions: listEmotions().length,
     cameras: listCameraTracks().length,
+    fxPresets: listFxPresets().length,
+    lutPresets: listLutPresets().length,
     environments: Object.keys(ENVIRONMENTS).length,
     nodeRssMb: Math.round(mem.rss / (1024 * 1024)),
     queuedJobs: exportQueue.list().length,
@@ -1232,22 +1244,27 @@ app.get('/api/engine/characters', (req, res) => {
   }));
 });
 
+app.get('/api/engine/characters/synth', (req, res) => {
+  const seed = Number(req.query.seed || Date.now() % 999999);
+  const style = typeof req.query.style === 'string' && req.query.style !== 'all' ? req.query.style : null;
+  res.json(generateCharacterBlueprint(seed, style));
+});
+
 app.post('/api/engine/characters/batch', (req, res) => {
-  const count = Math.max(1, Math.min(10000, Number(req.body?.count || 600)));
+  const count = Math.max(1, Math.min(10000, Number(req.body?.count || 5000)));
   const style = String(req.body?.style || 'all');
   const replace = Boolean(req.body?.replace);
   const startSeed = replace ? 1 : characterVault.items.length + 1;
-  const stats = characterVault.generateBatch(count, { style, startSeed, replace });
-  res.json(stats);
+  res.json(characterVault.generateBatch(count, { style, startSeed, replace }));
 });
 
 app.get('/api/engine/characters/:id', (req, res) => {
   const id = String(req.params.id || '');
   let bp = characterVault.get(id);
   if (!bp) {
-    const m = id.match(/^char_(car|hor|doc)_(\d+)$/);
+    const m = id.match(/^char_(car|hor|doc|sho)_(\d+)$/);
     if (m) {
-      const styleMap = { car: 'cartoon', hor: 'horror', doc: 'documentary' };
+      const styleMap = { car: 'cartoon', hor: 'horror', doc: 'documentary', sho: 'shorts' };
       bp = generateCharacterBlueprint(Number(m[2]), styleMap[m[1]]);
     }
   }
@@ -1255,8 +1272,90 @@ app.get('/api/engine/characters/:id', (req, res) => {
   res.json(bp);
 });
 
+app.post('/api/engine/characters/:id/reroll', (req, res) => {
+  try {
+    const next = characterVault.rerollWithPins(req.params.id, req.body?.pinned || [], req.body?.seed || null);
+    res.json(next);
+  } catch (err) {
+    res.status(404).json({ error: err.message });
+  }
+});
+
+app.patch('/api/engine/characters/:id', (req, res) => {
+  try {
+    res.json(characterVault.patch(req.params.id, req.body || {}));
+  } catch (err) {
+    res.status(404).json({ error: err.message });
+  }
+});
+
+app.get('/api/engine/backgrounds', (req, res) => {
+  res.json(backgroundVault.search({
+    q: req.query.q,
+    style: req.query.style,
+    category: req.query.category,
+    offset: Number(req.query.offset || 0),
+    limit: Number(req.query.limit || 24),
+  }));
+});
+
+app.get('/api/engine/backgrounds/categories', (_req, res) => {
+  res.json(BG_CATEGORIES);
+});
+
+app.get('/api/engine/backgrounds/synth', (req, res) => {
+  const seed = Number(req.query.seed || Date.now() % 999999);
+  const style = typeof req.query.style === 'string' && req.query.style !== 'all' ? req.query.style : null;
+  const cat = typeof req.query.category === 'string' && req.query.category !== 'all' ? req.query.category : null;
+  res.json(generateBackgroundBlueprint(seed, style, cat));
+});
+
+app.post('/api/engine/backgrounds/batch', (req, res) => {
+  const count = Math.max(1, Math.min(10000, Number(req.body?.count || 5000)));
+  const style = String(req.body?.style || 'all');
+  const category = String(req.body?.category || 'all');
+  const replace = Boolean(req.body?.replace);
+  const startSeed = replace ? 1 : backgroundVault.items.length + 1;
+  res.json(backgroundVault.generateBatch(count, { style, category, startSeed, replace }));
+});
+
+app.get('/api/engine/backgrounds/:id', (req, res) => {
+  const id = String(req.params.id || '');
+  let bp = backgroundVault.get(id);
+  if (!bp) {
+    const m = id.match(/^bg_(car|hor|doc|sho)_([a-z]{3})_(\d+)$/);
+    if (m) {
+      const styleMap = { car: 'cartoon', hor: 'horror', doc: 'documentary', sho: 'shorts' };
+      bp = generateBackgroundBlueprint(Number(m[3]), styleMap[m[1]], null);
+    }
+  }
+  if (!bp) return res.status(404).json({ error: 'Background seed not found' });
+  res.json(bp);
+});
+
 app.get('/api/engine/motions', (_req, res) => {
   res.json(listMotionClips());
+});
+
+app.get('/api/engine/motions/tiers', (_req, res) => {
+  res.json(listMotionTiers());
+});
+
+app.get('/api/engine/emotions', (_req, res) => {
+  res.json(listEmotions());
+});
+
+app.get('/api/engine/motions/variant', (req, res) => {
+  const clip = String(req.query.clip || 'talk_gesture');
+  const overlay = String(req.query.overlay || 'idle');
+  const emotion = String(req.query.emotion || 'calm_focus');
+  const seed = Number(req.query.seed || 1);
+  const intensity = Number(req.query.intensity ?? 0.45);
+  const viewAngle = String(req.query.view || 'three_quarter');
+  if (req.query.raw === '1') {
+    return res.json(synthesizeMotionVariant(clip, seed));
+  }
+  res.json(blendEmotionAndMotion(clip, overlay, emotion, intensity, seed, viewAngle));
 });
 
 app.get('/api/engine/blend', (req, res) => {
@@ -1270,6 +1369,22 @@ app.get('/api/engine/cameras', (_req, res) => {
   res.json(listCameraTracks());
 });
 
+app.get('/api/engine/cameras/bezier', (_req, res) => {
+  res.json(BEZIER_PRESETS);
+});
+
+app.post('/api/engine/cameras/auto-frame', (req, res) => {
+  res.json(autoFrameCamera(req.body?.text || '', req.body?.style || 'cartoon', req.body?.override || null));
+});
+
+app.get('/api/engine/fx', (_req, res) => {
+  res.json({ presets: listFxPresets(), luts: listLutPresets() });
+});
+
+app.post('/api/engine/fx/sanitize', (req, res) => {
+  res.json(sanitizeFxStack(req.body?.stack || {}, req.body?.style || 'documentary'));
+});
+
 app.get('/api/engine/environments', (req, res) => {
   const style = String(req.query.style || 'all');
   const list = Object.values(ENVIRONMENTS).filter((e) => style === 'all' || e.style === style);
@@ -1280,18 +1395,25 @@ app.post('/api/engine/auto-direct', (req, res) => {
   try {
     const result = autoDirectScript(req.body?.script || '', characterVault, {
       style: req.body?.style || 'cartoon',
+      aspect: req.body?.aspect || '16:9',
+      docLayout: req.body?.docLayout || 'none',
       title: req.body?.title || '',
       lang: req.body?.lang || 'en',
       ramSafe: Boolean(req.body?.ramSafe),
-    });
+    }, backgroundVault);
     const pid = sanitizeId(`${result.title}-${Date.now().toString(36).slice(-4)}`);
     const parsed = parseScriptText(result.scriptText);
     const project = buildProjectPlan(parsed, pid);
+    if (result.aspect === '9:16') {
+      project.settings.width = 720;
+      project.settings.height = 1280;
+    }
     saveProjectRecord(project, result.scriptText, '# Auto-Directed Scene Blueprint\n\nGenerated offline with local procedural rules.\n');
     res.status(201).json({
       projectData: formatProjectResponse(projects.get(pid)),
       scenesJson: result.scenes,
       cast: result.cast,
+      aspect: result.aspect,
       totalDuration: result.totalDuration,
     });
   } catch (err) {
@@ -1310,6 +1432,12 @@ app.post('/api/projects/:id/export-chunked', (req, res) => {
     quality: req.body?.quality || 'draft',
     ramSafe: Boolean(req.body?.ramSafe),
   });
+  job.aspect = req.body?.aspect === '9:16' ? '9:16' : '16:9';
+  if (job.aspect === '9:16') {
+    const w = job.settings.width;
+    job.settings.width = job.settings.height;
+    job.settings.height = w;
+  }
   res.status(201).json(job);
 });
 
@@ -1317,18 +1445,26 @@ app.get('/api/projects/:id/bundle', (req, res) => {
   const rec = projects.get(sanitizeId(req.params.id));
   if (!rec) return res.status(404).json({ error: 'Project not found' });
   const actorIds = new Set();
+  const bgIds = new Set();
   for (const s of rec.project.scenes) {
     if (s.variables?.actor) actorIds.add(s.variables.actor);
     if (s.variables?.actor2) actorIds.add(s.variables.actor2);
+    if (s.variables?.bgSeed) bgIds.add(s.variables.bgSeed);
   }
   const actors = Array.from(actorIds).map((aid) => characterVault.get(aid)).filter(Boolean);
+  const backgrounds = Array.from(bgIds).map((bid) => backgroundVault.get(bid)).filter(Boolean);
   res.setHeader('Content-Disposition', `attachment; filename="${rec.project.id}.bundle.json"`);
   res.json({
-    schema: 'studio.bundle.v1',
+    schema: 'studio.bundle.v2',
     project: rec.project,
     actors,
+    backgrounds,
     motions: listMotionClips(),
+    motionTiers: listMotionTiers(),
+    emotions: listEmotions(),
     cameras: listCameraTracks(),
+    fxPresets: listFxPresets(),
+    luts: listLutPresets(),
     environments: ENVIRONMENTS,
   });
 });

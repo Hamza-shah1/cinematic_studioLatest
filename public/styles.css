@@ -668,9 +668,69 @@ tr:last-child td {
   align-self: end;
 }
 
+.compact-select {
+  width: auto;
+  padding: 5px 8px;
+  font-size: 12px;
+}
+
+.pin-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+}
+
+.pin-row label.inline-check {
+  font-size: 12px;
+  gap: 4px;
+}
+
+.fx-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 18px;
+  align-items: start;
+}
+
+.fx-stage-wrap {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: #05080f;
+  display: flex;
+  justify-content: center;
+}
+
+.fx-stage-wrap canvas {
+  width: 100%;
+  max-height: 460px;
+  object-fit: contain;
+  display: block;
+}
+
+.fx-rack label {
+  font-size: 12px;
+  gap: 4px;
+}
+
+.fx-div {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 4px 0;
+}
+
+.cinema-stage.aspect-9-16 {
+  max-width: 390px;
+  aspect-ratio: 9 / 16;
+  margin: 0 auto;
+}
+
 @media (max-width: 1024px) {
   .watch-layout,
-  .vault-layout {
+  .vault-layout,
+  .fx-layout {
     grid-template-columns: 1fr;
   }
   .vault-toolbar {
