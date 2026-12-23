@@ -1,0 +1,11 @@
+{
+  "name": "title_card",
+  "types": ["all"],
+  "min_duration": 2.0,
+  "max_duration": 10.0,
+  "default_transition": "cut",
+  "variables": [
+    {"id": "text", "type": "string", "required": true, "default": "Title", "max_length": 70},
+    {"id": "subtitle", "type": "string", "required": false, "default": "", "max_length": 110}
+  ]
+}

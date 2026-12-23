@@ -1,0 +1,10 @@
+{
+  "name": "Mina",
+  "canvas": {"width": 340, "height": 360},
+  "parts": ["head", "eyes-open", "eyes-closed", "body", "arm-left", "arm-right"],
+  "pivots": {
+    "head": [170, 155],
+    "arm-left": [115, 190],
+    "arm-right": [225, 190]
+  }
+}

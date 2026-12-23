@@ -1,0 +1,11 @@
+{
+  "name": "lower_third",
+  "types": ["all"],
+  "min_duration": 2.5,
+  "max_duration": 10.0,
+  "default_transition": "cut",
+  "variables": [
+    {"id": "name", "type": "string", "required": true, "default": "Speaker", "max_length": 50},
+    {"id": "role", "type": "string", "required": false, "default": "Historian", "max_length": 70}
+  ]
+}

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en" data-composition-variables='[{"id":"labels","type":"string","default":"A|B|C|D"},{"id":"values","type":"string","default":"35|70|55|90"},{"id":"unit","type":"string","default":"%"}]'>
+<head><meta charset="UTF-8"/><style>
+*{box-sizing:border-box;margin:0;padding:0;}
+body{width:100vw;height:100vh;overflow:hidden;background:#0b1120;color:#f8fafc;font-family:system-ui,sans-serif;}
+.stage{width:100%;height:100%;display:flex;align-items:flex-end;justify-content:space-around;padding:10% 10% 14%;}
+.col{display:flex;flex-direction:column;align-items:center;width:16%;height:100%;justify-content:flex-end;}
+.val{font-size:22px;font-weight:700;color:#38bdf8;margin-bottom:8px;}
+.bar{width:100%;background:linear-gradient(180deg,#38bdf8,#0284c7);border-radius:10px 10px 0 0;transform-origin:bottom center;}
+.lbl{margin-top:12px;font-size:20px;color:#cbd5e1;text-align:center;}
+</style></head>
+<body>
+<div class="stage" id="st" data-composition-id="bar_chart" data-start="0" data-duration="4" data-width="1280" data-height="720"></div>
+<script src="vendor/gsap.min.js"></script>
+<script>
+(function(){
+  const root=document.getElementById('st');
+  const vars=(window.__hyperframes&&window.__hyperframes.getVariables())||{};
+  const labels=(vars.labels||'A|B|C|D').split('|');
+  const vals=(vars.values||'35|70|55|90').split('|').map(Number);
+  const unit=vars.unit||'%';
+  const maxV=Math.max(1,...vals);
+  const bars=[];
+  labels.forEach((lb,i)=>{
+    const v=vals[i]||0;
+    const col=document.createElement('div');col.className='col';
+    const vEl=document.createElement('div');vEl.className='val';vEl.textContent=v+unit;
+    const b=document.createElement('div');b.className='bar';b.style.height=Math.max(12,(v/maxV)*72)+'%';
+    const l=document.createElement('div');l.className='lbl';l.textContent=lb;
+    col.appendChild(vEl);col.appendChild(b);col.appendChild(l);root.appendChild(col);bars.push([b,vEl]);
+  });
+  const tl=gsap.timeline({paused:true});
+  bars.forEach(([b,v],i)=>{
+    tl.fromTo(b,{scaleY:0},{scaleY:1,duration:0.65,ease:'power3.out'},0.1+i*0.14);
+    tl.fromTo(v,{opacity:0,y:10},{opacity:1,y:0,duration:0.4,ease:'power2.out'},0.35+i*0.14);
+  });
+  window.__timelines=window.__timelines||{};window.__timelines[root.dataset.compositionId]=tl;
+})();
+</script>
+</body>
+</html>

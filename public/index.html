@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cinematic Video Studio</title>
+  <meta name="description" content="Cinematic Video Studio web workspace with script planning, timeline editing, caption export, and live HyperFrames HTML/GSAP template previews." />
+  <meta property="og:title" content="Cinematic Video Studio" />
+  <meta property="og:description" content="Script planning, timeline editing, caption export, and live HTML/GSAP motion template previews." />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>Cinematic Video Studio</h1>
+      <span class="subtitle" id="active-project-badge">No project open</span>
+    </div>
+    <div class="status-msg" id="global-status" role="status" aria-live="polite"></div>
+  </header>
+
+  <nav class="tabs" role="tablist" aria-label="Studio Sections">
+    <button class="tab active" data-tab="projects" role="tab" aria-selected="true">Projects</button>
+    <button class="tab" data-tab="script" role="tab" aria-selected="false">Script</button>
+    <button class="tab" data-tab="voice" role="tab" aria-selected="false">Voice</button>
+    <button class="tab" data-tab="scenes" role="tab" aria-selected="false">Scenes</button>
+    <button class="tab" data-tab="timeline" role="tab" aria-selected="false">Timeline</button>
+    <button class="tab" data-tab="captions" role="tab" aria-selected="false">Captions</button>
+    <button class="tab" data-tab="audio" role="tab" aria-selected="false">Audio</button>
+    <button class="tab" data-tab="export" role="tab" aria-selected="false">Export</button>
+    <button class="tab" data-tab="settings" role="tab" aria-selected="false">Settings</button>
+  </nav>
+
+  <main class="container">
+    <!-- 1. Projects -->
+    <section class="panel active" id="tab-projects">
+      <div class="grid-4">
+        <label>Recent Projects
+          <select id="proj-select"></select>
+        </label>
+        <label>New Project Name
+          <input id="new-name" type="text" placeholder="indus-valley" />
+        </label>
+        <label>Type
+          <select id="new-type">
+            <option value="documentary">documentary</option>
+            <option value="horror">horror</option>
+            <option value="kids">kids</option>
+          </select>
+        </label>
+        <label>Language
+          <select id="new-lang">
+            <option value="en">en</option>
+            <option value="ur">ur</option>
+          </select>
+        </label>
+      </div>
+      <div class="row-actions">
+        <button id="btn-open">Open</button>
+        <button id="btn-create" class="primary">New Project</button>
+        <button id="btn-dup">Duplicate</button>
+        <label class="inline-check"><input id="confirm-del" type="checkbox" /> Confirm Delete</label>
+        <button id="btn-del" class="danger">Delete</button>
+      </div>
+      <div class="card">
+        <h3>Template Library (<span id="tpl-count">0</span>)</h3>
+        <div class="tpl-grid" id="tpl-gallery"></div>
+      </div>
+    </section>
+
+    <!-- 2. Script -->
+    <section class="panel" id="tab-script">
+      <label>script.txt
+        <textarea id="script-box" rows="12" spellcheck="false"></textarea>
+      </label>
+      <div class="row-actions">
+        <button id="btn-validate" class="primary">Validate &amp; Plan</button>
+      </div>
+      <label>Scene Plan Table
+        <pre id="plan-preview" class="code-box"></pre>
+      </label>
+    </section>
+
+    <!-- 3. Voice -->
+    <section class="panel" id="tab-voice">
+      <div class="grid-2">
+        <label>Voice Mode
+          <select id="voice-mode">
+            <option value="tts">tts</option>
+            <option value="recorded">recorded</option>
+            <option value="per_scene">per_scene</option>
+            <option value="silent">silent</option>
+          </select>
+        </label>
+        <label>Piper TTS Voice
+          <select id="tts-voice"></select>
+        </label>
+      </div>
+      <div class="row-actions">
+        <button id="btn-save-voice" class="primary">Save Voice Config</button>
+      </div>
+      <p class="muted">Audio synthesis with Piper TTS requires the local desktop Python runtime. Selections are saved to the project plan.</p>
+    </section>
+
+    <!-- 4. Scenes -->
+    <section class="panel" id="tab-scenes">
+      <div class="grid-2">
+        <div class="stack">
+          <label>Select Scene
+            <select id="scene-select"></select>
+          </label>
+          <label>Scene Variables (JSON)
+            <textarea id="scene-vars" rows="8" spellcheck="false"></textarea>
+          </label>
+          <div class="row-actions">
+            <button id="btn-save-scene" class="primary">Save Scene Edits</button>
+            <button id="btn-preview-scene">Refresh Live Preview</button>
+          </div>
+        </div>
+        <div class="stack">
+          <div class="preview-header">
+            <strong id="preview-title">Live GSAP Template Preview</strong>
+            <div class="row-compact">
+              <button id="btn-tl-play">Play</button>
+              <button id="btn-tl-pause">Pause</button>
+              <button id="btn-tl-restart">Restart</button>
+            </div>
+          </div>
+          <div class="iframe-wrap">
+            <iframe id="scene-preview-frame" title="Scene Template Preview"></iframe>
+          </div>
+          <input id="scene-scrubber" type="range" min="0" max="1" step="0.01" value="0" aria-label="Animation progress scrubber" />
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Timeline -->
+    <section class="panel" id="tab-timeline">
+      <div class="table-wrap">
+        <table id="tl-table">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Kind</th>
+              <th>Template</th>
+              <th>Start</th>
+              <th>Duration</th>
+              <th>Transition</th>
+              <th>Status</th>
+              <th>Narration</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="grid-4">
+        <label>Scene ID
+          <select id="tl-scene-select"></select>
+        </label>
+        <label>Duration (s)
+          <input id="tl-dur" type="number" step="0.5" min="1" value="4" />
+        </label>
+        <label>Transition Out
+          <select id="tl-trans">
+            <option value="cut">cut</option>
+            <option value="crossfade">crossfade</option>
+            <option value="dip_to_black">dip_to_black</option>
+          </select>
+        </label>
+        <label class="inline-check bottom-align"><input id="tl-lock" type="checkbox" /> Lock Scene</label>
+      </div>
+      <div class="row-actions">
+        <button id="btn-tl-apply" class="primary">Update Scene</button>
+        <button id="btn-tl-up">Move Up</button>
+        <button id="btn-tl-down">Move Down</button>
+        <button id="btn-tl-del" class="danger">Delete Scene</button>
+      </div>
+    </section>
+
+    <!-- 6. Captions -->
+    <section class="panel" id="tab-captions">
+      <div class="grid-2">
+        <label>Caption Style
+          <select id="cap-style"></select>
+        </label>
+        <label>Caption Renderer
+          <select id="cap-mode">
+            <option value="ass">ass</option>
+            <option value="html_mov">html_mov</option>
+            <option value="none">none</option>
+          </select>
+        </label>
+      </div>
+      <div class="row-actions">
+        <button id="btn-save-caps" class="primary">Save Caption Settings</button>
+        <button id="btn-dl-srt">Download .SRT</button>
+        <button id="btn-dl-ass">Download .ASS</button>
+      </div>
+      <p class="muted">Urdu scripts automatically disable ALL CAPS and per-letter karaoke tags to preserve Nastaliq ligatures.</p>
+    </section>
+
+    <!-- 7. Audio -->
+    <section class="panel" id="tab-audio">
+      <div class="grid-3">
+        <label>Music Track / Mood (calm_01, dark_01, playful_01)
+          <input id="music-input" type="text" value="calm_01" />
+        </label>
+        <label>Music Volume (<span id="music-vol-lbl">0.35</span>)
+          <input id="music-vol" type="range" min="0" max="1" step="0.05" value="0.35" />
+        </label>
+        <label>Ambient Track (optional)
+          <input id="ambient-input" type="text" value="" />
+        </label>
+      </div>
+      <div class="row-actions">
+        <button id="btn-save-audio" class="primary">Save Audio Settings</button>
+      </div>
+    </section>
+
+    <!-- 8. Export -->
+    <section class="panel" id="tab-export">
+      <div class="grid-2">
+        <label>Render Quality
+          <select id="exp-quality">
+            <option value="draft">draft</option>
+            <option value="looks">looks</option>
+            <option value="delivery">delivery</option>
+          </select>
+        </label>
+      </div>
+      <div class="row-actions">
+        <button id="btn-render" class="primary">Run Preflight &amp; Export Check</button>
+      </div>
+      <label>Export &amp; QA Report
+        <pre id="exp-log" class="code-box"></pre>
+      </label>
+    </section>
+
+    <!-- 9. Settings -->
+    <section class="panel" id="tab-settings">
+      <div class="row-actions">
+        <button id="btn-clear-cache">Clear Unlocked Cache</button>
+        <button id="btn-run-doctor">Run Environment Check</button>
+      </div>
+      <p class="muted" id="cache-info">Project cache size: 0 MB</p>
+      <div class="card">
+        <h3>Environment Status</h3>
+        <pre id="doctor-output" class="code-box"></pre>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

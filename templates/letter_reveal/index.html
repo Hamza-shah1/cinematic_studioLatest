@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en" data-composition-variables='[{"id":"lines","type":"string","default":"Line 1|Line 2"},{"id":"text","type":"string","default":""}]'>
+<head><meta charset="UTF-8"/><style>
+*{box-sizing:border-box;margin:0;padding:0;}
+body{width:100vw;height:100vh;overflow:hidden;background:#0a0a0c;color:#e7e5e4;font-family:'Courier New',monospace;}
+.stage{width:100%;height:100%;display:flex;align-items:center;justify-content:center;padding:8%;}
+.paper{background:#1c1917;border:1px solid #44403c;padding:48px 56px;max-width:860px;width:100%;box-shadow:0 24px 60px rgba(0,0,0,.85);}
+.ln{font-size:28px;line-height:1.7;margin-bottom:14px;}
+</style></head>
+<body>
+<div class="stage" data-composition-id="letter_reveal" data-start="0" data-duration="5" data-width="1280" data-height="720">
+  <div class="paper" id="pp"></div>
+</div>
+<script src="vendor/gsap.min.js"></script>
+<script>
+(function(){
+  const root=document.querySelector('[data-composition-id]');
+  const vars=(window.__hyperframes&&window.__hyperframes.getVariables())||{};
+  const raw=vars.lines||vars.text||'';
+  const lines=raw.split('|').filter(Boolean);
+  const pp=document.getElementById('pp');
+  const els=lines.map(t=>{const d=document.createElement('div');d.className='ln';d.textContent=t.trim();pp.appendChild(d);return d;});
+  const tl=gsap.timeline({paused:true});
+  tl.fromTo('.paper',{opacity:0,y:20},{opacity:1,y:0,duration:0.5,ease:'power2.out'},0);
+  els.forEach((el,i)=>tl.fromTo(el,{opacity:0,x:-10},{opacity:1,x:0,duration:0.55,ease:'power2.out'},0.35+i*0.65));
+  window.__timelines=window.__timelines||{};window.__timelines[root.dataset.compositionId]=tl;
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "name": "counter",
+  "types": ["documentary"],
+  "min_duration": 2.5,
+  "max_duration": 12.0,
+  "default_transition": "cut",
+  "variables": [
+    {"id": "title", "type": "string", "required": true, "default": "Metric", "max_length": 70},
+    {"id": "value", "type": "number", "required": true, "default": 100},
+    {"id": "suffix", "type": "string", "required": false, "default": "", "max_length": 20}
+  ]
+}

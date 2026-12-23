@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en" data-composition-variables='[{"id":"image","type":"string","default":""},{"id":"text","type":"string","default":""}]'>
+<head><meta charset="UTF-8"/><style>
+*{box-sizing:border-box;margin:0;padding:0;}
+body{width:100vw;height:100vh;overflow:hidden;background:#030508;color:#cbd5e1;font-family:Georgia,serif;}
+.stage{position:relative;width:100%;height:100%;overflow:hidden;}
+.bg{position:absolute;inset:-4%;background:radial-gradient(circle at 50% 45%,#132630,#030508 75%);background-size:cover;background-position:center;filter:contrast(1.12) saturate(0.75);}
+.vig{position:absolute;inset:0;background:radial-gradient(circle,transparent 42%,rgba(0,0,0,.88) 100%);}
+.txt{position:absolute;left:10%;right:10%;bottom:10%;text-align:center;font-size:clamp(22px,2.5vw,32px);text-shadow:0 2px 12px #000;}
+</style></head>
+<body>
+<div class="stage" data-composition-id="dark_still" data-start="0" data-duration="5" data-width="1280" data-height="720">
+  <div class="bg" id="bg"></div><div class="vig"></div><div class="txt" id="tx"></div>
+</div>
+<script src="vendor/gsap.min.js"></script>
+<script>
+(function(){
+  const root=document.querySelector('[data-composition-id]');
+  const dur=parseFloat(root.dataset.duration||'5');
+  const vars=(window.__hyperframes&&window.__hyperframes.getVariables())||{};
+  if(vars.image){document.getElementById('bg').style.backgroundImage=`url("${vars.image}")`;}
+  document.getElementById('tx').textContent=vars.text||'';
+  const tl=gsap.timeline({paused:true});
+  tl.fromTo('#bg',{scale:1.0},{scale:1.1,duration:dur,ease:'none'},0);
+  tl.fromTo('#tx',{opacity:0,y:12},{opacity:0.95,y:0,duration:0.8,ease:'power2.out'},0.2);
+  window.__timelines=window.__timelines||{};window.__timelines[root.dataset.compositionId]=tl;
+})();
+</script>
+</body>
+</html>

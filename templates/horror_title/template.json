@@ -1,0 +1,10 @@
+{
+  "name": "horror_title",
+  "types": ["horror"],
+  "min_duration": 2.5,
+  "max_duration": 10.0,
+  "default_transition": "dip_to_black",
+  "variables": [
+    {"id": "text", "type": "string", "required": true, "default": "The Quiet Corridor", "max_length": 75}
+  ]
+}

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en" data-composition-variables='[{"id":"events","type":"string","default":"2600 BCE:Rise|1900 BCE:Decline|1922 CE:Discovery"}]'>
+<head><meta charset="UTF-8"/><style>
+*{box-sizing:border-box;margin:0;padding:0;}
+body{width:100vw;height:100vh;overflow:hidden;background:#090d16;color:#f1f5f9;font-family:system-ui,sans-serif;}
+.stage{width:100%;height:100%;display:flex;flex-direction:column;justify-content:center;padding:8%;}
+.line{height:4px;background:#38bdf8;width:100%;margin:24px 0;transform-origin:left center;}
+.row{display:flex;justify-content:space-between;gap:24px;}
+.item{flex:1;background:#1e293b;padding:20px;border-radius:12px;border-top:3px solid #fbbf24;}
+.yr{font-size:24px;font-weight:800;color:#fbbf24;}
+.desc{margin-top:8px;font-size:20px;color:#cbd5e1;}
+</style></head>
+<body>
+<div class="stage" data-composition-id="timeline" data-start="0" data-duration="5" data-width="1280" data-height="720">
+  <div class="line"></div>
+  <div class="row" id="row"></div>
+</div>
+<script src="vendor/gsap.min.js"></script>
+<script>
+(function(){
+  const root=document.querySelector('[data-composition-id]');
+  const dur=parseFloat(root.dataset.duration||'5');
+  const vars=(window.__hyperframes&&window.__hyperframes.getVariables())||{};
+  const items=(vars.events||'2600 BCE:Rise|1900 BCE:Decline|1922 CE:Discovery').split('|').slice(0,4);
+  const row=document.getElementById('row');
+  const els=items.map(s=>{
+    const [yr,...rest]=s.split(':');
+    const d=document.createElement('div');d.className='item';
+    const y=document.createElement('div');y.className='yr';y.textContent=(yr||'').trim();
+    const tx=document.createElement('div');tx.className='desc';tx.textContent=rest.join(':').trim();
+    d.appendChild(y);d.appendChild(tx);row.appendChild(d);return d;
+  });
+  const tl=gsap.timeline({paused:true});
+  tl.fromTo('.line',{scaleX:0},{scaleX:1,duration:dur*0.5,ease:'power2.out'},0);
+  els.forEach((el,i)=>tl.fromTo(el,{y:28,opacity:0},{y:0,opacity:1,duration:0.45,ease:'power3.out'},0.15+i*0.35));
+  window.__timelines=window.__timelines||{};window.__timelines[root.dataset.compositionId]=tl;
+})();
+</script>
+</body>
+</html>

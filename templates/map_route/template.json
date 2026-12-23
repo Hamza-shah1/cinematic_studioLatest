@@ -1,0 +1,12 @@
+{
+  "name": "map_route",
+  "types": ["documentary"],
+  "min_duration": 3.0,
+  "max_duration": 15.0,
+  "default_transition": "cut",
+  "variables": [
+    {"id": "map", "type": "string", "required": false, "default": "indus"},
+    {"id": "points", "type": "string", "required": false, "default": "240,520;560,360;920,220"},
+    {"id": "labels", "type": "string", "required": false, "default": "Mohenjo-daro|Harappa|Taxila"}
+  ]
+}

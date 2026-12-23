@@ -1,0 +1,1078 @@
+import express from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const STUDIO_ROOT = __dirname;
+const TEMPLATES_DIR = path.join(STUDIO_ROOT, 'templates');
+const LIBRARY_DIR = path.join(STUDIO_ROOT, 'library');
+const PUBLIC_DIR = path.join(STUDIO_ROOT, 'public');
+const GSAP_PATH = path.join(STUDIO_ROOT, 'node_modules', 'gsap', 'dist', 'gsap.min.js');
+
+const PORT = Number(process.env.PORT || 3000);
+const HOST = '0.0.0.0';
+
+// ---------------------------------------------------------------------------
+// Constants ported from core/script_parser.py, core/planner.py,
+// core/template_registry.py, core/caption_engine.py
+// ---------------------------------------------------------------------------
+const VALID_TYPES = new Set(['documentary', 'horror', 'kids']);
+const VALID_LANGS = new Set(['en', 'ur']);
+const FOOTAGE_TAGS = new Set(['footage', 'clip', 'video', 'broll']);
+const STILL_TAGS = new Set(['still', 'image', 'photo']);
+const MOTIONS = ['push-in', 'pull-out', 'pan-left', 'pan-right'];
+const DEFAULT_TEMPLATE_BY_TYPE = {
+  documentary: 'photo_parallax',
+  horror: 'dark_still',
+  kids: 'story_page',
+};
+const PLAYBOOK_DEFAULTS = {
+  documentary: { lut: 'warm_doc', caption_style: 'clean_documentary', transition: 'cut', music: 'calm_01' },
+  horror: { lut: 'teal_orange', caption_style: 'boxed', transition: 'dip_to_black', music: 'dark_01' },
+  kids: { lut: 'clean_neutral', caption_style: 'bold_pop', transition: 'crossfade', music: 'playful_01' },
+};
+const STOPWORDS_EN = new Set([
+  'the', 'a', 'an', 'and', 'or', 'but', 'in', 'on', 'at', 'to', 'for', 'of',
+  'with', 'by', 'from', 'is', 'was', 'are', 'were', 'be', 'been', 'it', 'its',
+  'this', 'that', 'these', 'those', 'as', 'into', 'their', 'they', 'them', 'he', 'she',
+]);
+const STOPWORDS_UR = new Set([
+  'اور', 'کا', 'کی', 'کے', 'کو', 'میں', 'سے', 'پر', 'ہے', 'ہیں', 'تھا', 'تھی', 'تھے',
+  'یہ', 'وہ', 'ایک', 'جو', 'کہ', 'بھی', 'ہی', 'تو', 'نے', 'اس', 'ان', 'کر', 'ہو',
+]);
+const CAPTION_STYLES = {
+  clean_documentary: { font: 'Inter', size: 42, primary: '&H00FFFFFF', outline_col: '&H00000000', back: '&H00000000', bold: 0, outline: 2, border_style: 1, align: 2, caps: false },
+  bold_pop: { font: 'Inter', size: 50, primary: '&H0000E5FF', outline_col: '&H00000000', back: '&H00000000', bold: 1, outline: 3, border_style: 1, align: 2, caps: false },
+  karaoke: { font: 'Inter', size: 46, primary: '&H0000E5FF', outline_col: '&H00111111', back: '&H00000000', bold: 1, outline: 2, border_style: 1, align: 2, caps: false },
+  boxed: { font: 'Inter', size: 42, primary: '&H00FFFFFF', outline_col: '&H00000000', back: '&H66000000', bold: 0, outline: 1, border_style: 3, align: 2, caps: false },
+  lower_third: { font: 'Inter', size: 38, primary: '&H00F8FAFC', outline_col: '&H000F172A', back: '&H800F172A', bold: 1, outline: 2, border_style: 3, align: 1, caps: false },
+  mrbeast: { font: 'Inter', size: 58, primary: '&H00FFFFFF', outline_col: '&H00000000', back: '&H00000000', bold: 1, outline: 5, border_style: 1, align: 2, caps: true },
+  hormozi: { font: 'Inter', size: 56, primary: '&H0038BDF8', outline_col: '&H00000000', back: '&H00000000', bold: 1, outline: 4, border_style: 1, align: 5, caps: true },
+};
+const TTS_VOICES = [
+  'en_US-john-medium',
+  'ur_PK-fasih-medium',
+  'ur_PK-aegis_female-medium',
+];
+
+function sanitizeId(raw) {
+  const cleaned = String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return cleaned || 'untitled-project';
+}
+
+// ---------------------------------------------------------------------------
+// Template Registry (reads real templates/*/template.json from disk)
+// ---------------------------------------------------------------------------
+class TemplateRegistry {
+  constructor(dir) {
+    this.dir = dir;
+    this.templates = new Map();
+    this.reload();
+  }
+
+  reload() {
+    this.templates.clear();
+    if (!fs.existsSync(this.dir)) return;
+    const entries = fs.readdirSync(this.dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+    for (const ent of entries) {
+      if (!ent.isDirectory()) continue;
+      const metaPath = path.join(this.dir, ent.name, 'template.json');
+      const htmlPath = path.join(this.dir, ent.name, 'index.html');
+      if (!fs.existsSync(metaPath) || !fs.existsSync(htmlPath)) continue;
+      const data = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+      const name = String(data.name || ent.name);
+      this.templates.set(name, {
+        name,
+        dirName: ent.name,
+        types: Array.isArray(data.types) ? data.types : ['all'],
+        min_duration: Number(data.min_duration ?? 2.0),
+        max_duration: Number(data.max_duration ?? 15.0),
+        default_transition: String(data.default_transition || 'cut'),
+        variables: (Array.isArray(data.variables) ? data.variables : []).map((v) => ({
+          id: v.id,
+          type: v.type || 'string',
+          required: Boolean(v.required),
+          default: v.default ?? '',
+          max_length: v.max_length ?? null,
+          min: v.min ?? null,
+          max: v.max ?? null,
+        })),
+        htmlPath,
+      });
+    }
+  }
+
+  exists(name) {
+    return this.templates.has(name);
+  }
+
+  get(name) {
+    const spec = this.templates.get(name);
+    if (!spec) throw new Error(`Unknown template '${name}'.`);
+    return spec;
+  }
+
+  list(videoType) {
+    const all = Array.from(this.templates.values());
+    if (!videoType) return all;
+    return all.filter((t) => t.types.includes('all') || t.types.includes(videoType));
+  }
+
+  defaultForType(videoType) {
+    const cand = DEFAULT_TEMPLATE_BY_TYPE[videoType] || 'title_card';
+    if (this.templates.has(cand)) return cand;
+    const avail = this.list(videoType);
+    return avail[0]?.name || 'title_card';
+  }
+
+  validateAndFill(name, variables = {}) {
+    const spec = this.get(name);
+    const cleaned = {};
+    for (const v of spec.variables) {
+      let val = Object.prototype.hasOwnProperty.call(variables, v.id) ? variables[v.id] : v.default;
+      if (v.required && (val === null || val === undefined || val === '')) {
+        val = v.default !== undefined && v.default !== '' ? v.default : '';
+        if (val === '') throw new Error(`Template '${name}' requires variable '${v.id}'.`);
+      }
+      if (v.type === 'number' && val !== '' && val !== null && val !== undefined) {
+        val = Number(val);
+        if (Number.isNaN(val)) throw new Error(`Template '${name}' variable '${v.id}' must be a number.`);
+        if (v.min !== null && val < v.min) throw new Error(`Template '${name}' variable '${v.id}'=${val} < min ${v.min}.`);
+        if (v.max !== null && val > v.max) throw new Error(`Template '${name}' variable '${v.id}'=${val} > max ${v.max}.`);
+      } else if (v.type === 'string' && typeof val === 'string' && v.max_length && val.length > v.max_length) {
+        val = `${val.slice(0, v.max_length - 1).trimEnd()}…`;
+      }
+      cleaned[v.id] = val;
+    }
+    return cleaned;
+  }
+}
+
+const registry = new TemplateRegistry(TEMPLATES_DIR);
+
+// ---------------------------------------------------------------------------
+// Script Parser & Planner (ported from core/script_parser.py & core/planner.py)
+// ---------------------------------------------------------------------------
+class ScriptParseError extends Error {
+  constructor(message, lineNo = null) {
+    super(lineNo ? `Line ${lineNo}: ${message}` : message);
+    this.lineNo = lineNo;
+  }
+}
+
+function splitSentences(text) {
+  const cleaned = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!cleaned) return [];
+  return cleaned.split(/(?<=[.?!\u06D4\u061F])\s+/).map((p) => p.trim()).filter(Boolean);
+}
+
+function parseTagAttrs(attrStr, lineNo) {
+  const attrs = {};
+  let i = 0;
+  const n = attrStr.length;
+  while (i < n) {
+    while (i < n && /\s/.test(attrStr[i])) i += 1;
+    if (i >= n) break;
+    const keyStart = i;
+    while (i < n && /[a-zA-Z0-9_-]/.test(attrStr[i])) i += 1;
+    const key = attrStr.slice(keyStart, i);
+    if (!key || i >= n || attrStr[i] !== '=') {
+      throw new ScriptParseError(`Malformed tag attribute near '${attrStr.slice(keyStart)}'`, lineNo);
+    }
+    i += 1;
+    if (i >= n) throw new ScriptParseError(`Missing value for attribute '${key}'`, lineNo);
+    const ch = attrStr[i];
+    if (ch === '"' || ch === "'") {
+      const quote = ch;
+      i += 1;
+      let val = '';
+      while (i < n && attrStr[i] !== quote) {
+        if (attrStr[i] === '\\' && i + 1 < n) {
+          val += attrStr[i + 1];
+          i += 2;
+        } else {
+          val += attrStr[i];
+          i += 1;
+        }
+      }
+      if (i >= n || attrStr[i] !== quote) {
+        throw new ScriptParseError(`Unclosed quote for attribute '${key}'`, lineNo);
+      }
+      i += 1;
+      attrs[key] = val;
+    } else {
+      const valStart = i;
+      while (i < n && !/\s/.test(attrStr[i])) i += 1;
+      const rawVal = attrStr.slice(valStart, i);
+      if (rawVal.toLowerCase() === 'true') attrs[key] = true;
+      else if (rawVal.toLowerCase() === 'false') attrs[key] = false;
+      else if (/^-?\d+(\.\d+)?$/.test(rawVal)) attrs[key] = Number(rawVal);
+      else attrs[key] = rawVal;
+    }
+  }
+  return attrs;
+}
+
+function extractKeywords(text, lang, topK = 12) {
+  const stops = lang === 'ur' ? STOPWORDS_UR : STOPWORDS_EN;
+  const tokens = String(text || '').toLowerCase().match(/[\w\u0600-\u06FF]+/g) || [];
+  const counts = new Map();
+  for (const t of tokens) {
+    if (t.length <= 2 || stops.has(t) || /^\d+$/.test(t)) continue;
+    counts.set(t, (counts.get(t) || 0) + 1);
+  }
+  return Array.from(counts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, topK)
+    .map(([w]) => w);
+}
+
+function parseScriptText(content) {
+  if (!content || !content.trim()) throw new ScriptParseError('Empty script.');
+  const lines = content.replace(/^\uFEFF/, '').split(/\r?\n/);
+  let idx = 0;
+  const frontMatter = {};
+
+  if (lines[0].trim() === '---') {
+    idx = 1;
+    while (idx < lines.length && lines[idx].trim() !== '---') {
+      const line = lines[idx].split('#')[0].trim();
+      if (line) {
+        const colon = line.indexOf(':');
+        if (colon === -1) throw new ScriptParseError(`Invalid front matter line: '${line}'`, idx + 1);
+        const k = line.slice(0, colon).trim().toLowerCase();
+        const v = line.slice(colon + 1).trim().replace(/^["']|["']$/g, '');
+        frontMatter[k] = v;
+      }
+      idx += 1;
+    }
+    if (idx >= lines.length) throw new ScriptParseError("Unclosed front matter block ('---').", 1);
+    idx += 1;
+  }
+
+  const videoType = (frontMatter.type || 'documentary').toLowerCase();
+  if (!VALID_TYPES.has(videoType)) {
+    throw new ScriptParseError(`Unknown type '${videoType}'. Allowed: documentary, horror, kids.`, 1);
+  }
+  const lang = (frontMatter.lang || 'en').toLowerCase();
+  if (!VALID_LANGS.has(lang)) {
+    throw new ScriptParseError(`Unknown lang '${lang}'. Allowed: en, ur.`, 1);
+  }
+  const title = frontMatter.title || 'Untitled Project';
+
+  const blocks = [];
+  let curTag = null;
+  let curAttrs = {};
+  let curLines = [];
+  let curLineNo = idx + 1;
+
+  const flush = () => {
+    const text = curLines.join(' ').trim();
+    if (curTag !== null || text) {
+      blocks.push({ tag: curTag, variables: curAttrs, narration: text, lineNo: curLineNo });
+    }
+    curTag = null;
+    curAttrs = {};
+    curLines = [];
+  };
+
+  for (let lineI = idx; lineI < lines.length; lineI += 1) {
+    const lineNo = lineI + 1;
+    const raw = lines[lineI].trim();
+    if (!raw) {
+      if (curLines.length > 0 && curTag === null) flush();
+      continue;
+    }
+    if (raw.startsWith('#')) continue;
+    if (raw.startsWith('[')) {
+      if (!raw.endsWith(']')) throw new ScriptParseError("Unclosed tag bracket '['.", lineNo);
+      flush();
+      const inner = raw.slice(1, -1).trim();
+      if (!inner) throw new ScriptParseError("Empty tag '[]'.", lineNo);
+      const sp = inner.search(/\s/);
+      const tag = sp === -1 ? inner : inner.slice(0, sp);
+      const rest = sp === -1 ? '' : inner.slice(sp + 1).trim();
+      if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(tag)) {
+        throw new ScriptParseError(`Invalid tag name '${tag}'.`, lineNo);
+      }
+      curTag = tag;
+      curAttrs = rest ? parseTagAttrs(rest, lineNo) : {};
+      curLineNo = lineNo;
+    } else {
+      if (curTag === null && curLines.length === 0) curLineNo = lineNo;
+      curLines.push(raw);
+    }
+  }
+  flush();
+
+  if (blocks.length === 0) throw new ScriptParseError('Script contains no narration or scene tags.');
+
+  const scenes = blocks.map((b, i) => ({ index: i + 1, ...b }));
+  return {
+    title,
+    type: videoType,
+    lang,
+    scenes,
+    keywords: extractKeywords(scenes.map((s) => s.narration).join(' '), lang),
+    frontMatter,
+  };
+}
+
+function estimateDurationS(narration) {
+  const words = String(narration || '').trim().split(/\s+/).filter(Boolean).length;
+  if (words === 0) return 4.0;
+  return Number(Math.max(3.0, Math.min(12.0, words / 2.4)).toFixed(2));
+}
+
+function splitLongNarration(text, maxWords = 28) {
+  const clean = String(text || '').trim();
+  if (!clean) return [''];
+  if (clean.split(/\s+/).length <= maxWords) return [clean];
+  const sentences = splitSentences(clean);
+  if (sentences.length <= 1) return [clean];
+  const chunks = [];
+  let cur = [];
+  let curWords = 0;
+  for (const s of sentences) {
+    const w = s.split(/\s+/).length;
+    if (cur.length > 0 && curWords + w > maxWords) {
+      chunks.push(cur.join(' '));
+      cur = [s];
+      curWords = w;
+    } else {
+      cur.push(s);
+      curWords += w;
+    }
+  }
+  if (cur.length > 0) chunks.push(cur.join(' '));
+  return chunks;
+}
+
+function buildProjectPlan(parsed, projectId) {
+  const playbook = PLAYBOOK_DEFAULTS[parsed.type] || PLAYBOOK_DEFAULTS.documentary;
+  const scenes = [];
+  let cursor = 0;
+  let counter = 1;
+
+  for (const spec of parsed.scenes) {
+    const tag = spec.tag;
+    const chunks = spec.narration ? splitLongNarration(spec.narration) : [''];
+    for (let ci = 0; ci < chunks.length; ci += 1) {
+      const chunkText = chunks[ci];
+      const sceneId = `s${String(counter).padStart(3, '0')}`;
+      const motion = MOTIONS[(counter - 1) % MOTIONS.length];
+      let dur = estimateDurationS(chunkText);
+
+      if (tag && (FOOTAGE_TAGS.has(tag) || STILL_TAGS.has(tag))) {
+        const kind = FOOTAGE_TAGS.has(tag) ? 'footage' : 'still';
+        scenes.push({
+          id: sceneId,
+          kind,
+          template: tag,
+          variables: { ...spec.variables },
+          narration: chunkText,
+          start: Number(cursor.toFixed(3)),
+          duration: dur,
+          asset: spec.variables.file || spec.variables.src || null,
+          motion: spec.variables.motion || motion,
+          transition_out: playbook.transition,
+          transition_duration: 0.5,
+          locked: false,
+          status: 'pending',
+        });
+      } else {
+        const tplName = tag || registry.defaultForType(parsed.type);
+        if (!registry.exists(tplName)) {
+          throw new ScriptParseError(`Unknown template or scene tag '[${tplName}]'.`, spec.lineNo);
+        }
+        const varsCopy = { ...spec.variables };
+        if (!Object.prototype.hasOwnProperty.call(varsCopy, 'text') && chunkText) {
+          varsCopy.text = chunkText;
+        }
+        if (tplName === 'title_card' && !Object.prototype.hasOwnProperty.call(varsCopy, 'subtitle')) {
+          varsCopy.subtitle = counter === 1 ? parsed.title : '';
+        }
+        const validated = registry.validateAndFill(tplName, varsCopy);
+        const tplSpec = registry.get(tplName);
+        dur = Math.max(tplSpec.min_duration, Math.min(tplSpec.max_duration, dur));
+        const transOut = ['cut', 'crossfade', 'dip_to_black'].includes(tplSpec.default_transition)
+          ? tplSpec.default_transition
+          : playbook.transition;
+        scenes.push({
+          id: sceneId,
+          kind: 'animation',
+          template: tplName,
+          variables: validated,
+          narration: ci === 0 || chunkText ? chunkText : '',
+          start: Number(cursor.toFixed(3)),
+          duration: dur,
+          asset: null,
+          motion,
+          transition_out: transOut,
+          transition_duration: 0.5,
+          locked: false,
+          status: 'pending',
+        });
+      }
+      cursor += dur;
+      counter += 1;
+    }
+  }
+
+  if (scenes.length > 0) scenes[scenes.length - 1].transition_out = 'cut';
+  const defaultVoice = parsed.lang === 'ur' ? 'ur_PK-fasih-medium' : 'en_US-john-medium';
+
+  return {
+    schema: 1,
+    id: projectId,
+    title: parsed.title,
+    type: parsed.type,
+    lang: parsed.lang,
+    settings: {
+      width: 1280,
+      height: 720,
+      fps: 30,
+      lut: playbook.lut,
+      caption_style: playbook.caption_style,
+      caption_mode: 'ass',
+      music: playbook.music,
+      music_volume: 0.35,
+      ambient: null,
+      ambient_volume: 0.2,
+    },
+    voice: {
+      mode: 'tts',
+      file: null,
+      tts_voice: defaultVoice,
+      duration: Number(cursor.toFixed(3)),
+    },
+    scenes,
+    keywords: parsed.keywords,
+  };
+}
+
+function recomputeStarts(project) {
+  let cursor = 0;
+  for (const s of project.scenes) {
+    s.start = Number(cursor.toFixed(4));
+    cursor += Number(s.duration || 0);
+  }
+  project.voice.duration = Number(cursor.toFixed(3));
+}
+
+function formatDryRunTable(project) {
+  const header = `Project: ${project.title} (${project.id}) | Type: ${project.type} | Lang: ${project.lang}`;
+  const sep = '-'.repeat(92);
+  const lines = [
+    header,
+    sep,
+    `${'ID'.padEnd(6)} ${'Kind'.padEnd(10)} ${'Template'.padEnd(16)} ${'Start'.padStart(7)} ${'Dur'.padStart(6)} ${'Trans'.padEnd(12)} Narration`,
+    sep,
+  ];
+  for (const s of project.scenes) {
+    const preview = s.narration.length > 35 ? `${s.narration.slice(0, 34)}…` : s.narration;
+    lines.push(
+      `${s.id.padEnd(6)} ${s.kind.padEnd(10)} ${s.template.padEnd(16)} ${s.start.toFixed(2).padStart(7)} ${s.duration.toFixed(2).padStart(6)} ${s.transition_out.padEnd(12)} ${preview}`
+    );
+  }
+  lines.push(sep);
+  const total = project.scenes.reduce((sum, s) => sum + Number(s.duration || 0), 0);
+  lines.push(`Total scenes: ${project.scenes.length} | Estimated duration: ${total.toFixed(2)}s`);
+  return lines.join('\n');
+}
+
+function timelineRows(project) {
+  return project.scenes.map((s) => ({
+    id: s.id,
+    kind: s.kind,
+    template: s.template,
+    start: Number(s.start.toFixed(2)),
+    duration: Number(s.duration.toFixed(2)),
+    transition_out: s.transition_out,
+    locked: Boolean(s.locked),
+    status: s.locked ? 'Locked' : s.status,
+    narration: s.narration.length > 46 ? `${s.narration.slice(0, 45)}…` : s.narration,
+  }));
+}
+
+// ---------------------------------------------------------------------------
+// Caption Engine (ported from core/caption_engine.py)
+// ---------------------------------------------------------------------------
+function wrapScriptWords(words, maxChars, maxLines) {
+  const cues = [];
+  let curLines = [''];
+  for (const word of words) {
+    const last = curLines[curLines.length - 1];
+    const cand = `${last} ${word}`.trim();
+    if (cand.length <= maxChars) {
+      curLines[curLines.length - 1] = cand;
+    } else if (curLines.length < maxLines) {
+      curLines.push(word);
+    } else {
+      cues.push(curLines);
+      curLines = [word];
+    }
+  }
+  if (curLines.some(Boolean)) cues.push(curLines);
+  return cues;
+}
+
+function buildCaptionCues(project, maxChars = 32, maxLines = 2) {
+  const styleName = project.settings.caption_style;
+  const isHormozi = styleName === 'hormozi';
+  const effChars = isHormozi ? 18 : maxChars;
+  const effLines = isHormozi ? 1 : maxLines;
+  const st = CAPTION_STYLES[styleName] || CAPTION_STYLES.clean_documentary;
+
+  const cues = [];
+  let idx = 1;
+  for (const scene of project.scenes) {
+    const text = String(scene.narration || '').trim();
+    if (!text) continue;
+    let words = text.split(/\s+/);
+    if (project.lang !== 'ur' && st.caps) {
+      words = words.map((w) => w.toUpperCase());
+    }
+    const wrapped = wrapScriptWords(words, effChars, effLines);
+    const totalWords = Math.max(1, words.length);
+    let cursor = 0;
+    for (const lines of wrapped) {
+      const cnt = lines.reduce((a, ln) => a + ln.split(/\s+/).filter(Boolean).length, 0);
+      const start = scene.start + (cursor / totalWords) * scene.duration;
+      const end = Math.max(start + 0.25, scene.start + (Math.min(totalWords, cursor + cnt) / totalWords) * scene.duration);
+      cues.push({ index: idx, start: Number(start.toFixed(3)), end: Number(end.toFixed(3)), lines });
+      idx += 1;
+      cursor += cnt;
+    }
+  }
+  return cues;
+}
+
+function fmtSrtTime(sec) {
+  const msTotal = Math.round(Math.max(0, sec) * 1000);
+  const h = Math.floor(msTotal / 3600000);
+  const m = Math.floor((msTotal % 3600000) / 60000);
+  const s = Math.floor((msTotal % 60000) / 1000);
+  const ms = msTotal % 1000;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')},${String(ms).padStart(3, '0')}`;
+}
+
+function fmtAssTime(sec) {
+  const csTotal = Math.round(Math.max(0, sec) * 100);
+  const h = Math.floor(csTotal / 360000);
+  const m = Math.floor((csTotal % 360000) / 6000);
+  const s = Math.floor((csTotal % 6000) / 100);
+  const cs = csTotal % 100;
+  return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
+}
+
+function renderSrt(cues) {
+  return cues.map((c) => `${c.index}\n${fmtSrtTime(c.start)} --> ${fmtSrtTime(c.end)}\n${c.lines.join('\n')}`).join('\n\n') + (cues.length ? '\n' : '');
+}
+
+function renderAss(cues, project) {
+  const styleKey = project.settings.caption_style;
+  const st = CAPTION_STYLES[styleKey] || CAPTION_STYLES.clean_documentary;
+  const isUrdu = project.lang === 'ur';
+  const fontName = isUrdu ? 'Noto Nastaliq Urdu' : st.font;
+  const fontSize = Math.round(st.size * (isUrdu ? 1.05 : 1.0));
+  const w = project.settings.width;
+  const h = project.settings.height;
+  const mv = Math.round(h * 0.08);
+  const ml = Math.round(w * 0.08);
+  const mr = Math.round(w * 0.08);
+  const boldFlag = st.bold ? -1 : 0;
+
+  const lines = [
+    '[Script Info]',
+    `Title: ${project.title}`,
+    'ScriptType: v4.00+',
+    `PlayResX: ${w}`,
+    `PlayResY: ${h}`,
+    'WrapStyle: 2',
+    'ScaledBorderAndShadow: yes',
+    '',
+    '[V4+ Styles]',
+    'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
+    `Style: Default,${fontName},${fontSize},${st.primary},&H00FFFFFF,${st.outline_col},${st.back},${boldFlag},0,0,0,100,100,0,0,${st.border_style},${st.outline},1,${st.align},${ml},${mr},${mv},1`,
+    '',
+    '[Events]',
+    'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+  ];
+
+  for (const c of cues) {
+    let body = `{\\fad(120,120)}${c.lines.join('\\N')}`;
+    if ((styleKey === 'bold_pop' || styleKey === 'mrbeast') && !isUrdu) {
+      body = `{\\fad(80,60)\\fscx92\\fscy92\\t(0,110,\\fscx100\\fscy100)}${c.lines.join('\\N')}`;
+    } else if (styleKey === 'lower_third' && !isUrdu) {
+      body = `{\\fad(120,100)}${c.lines.join('\\N')}`;
+    }
+    lines.push(`Dialogue: 0,${fmtAssTime(c.start)},${fmtAssTime(c.end)},Default,,0,0,0,,${body}`);
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+// ---------------------------------------------------------------------------
+// In-Memory Project Store (seeded with one starter Indus Valley example
+// built directly from the repository's own template defaults)
+// ---------------------------------------------------------------------------
+const projects = new Map();
+
+function saveProjectRecord(project, scriptText, sourcesMd = '') {
+  projects.set(project.id, {
+    project,
+    scriptText,
+    sourcesMd,
+    cacheMb: 0,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+(function seedInitialProject() {
+  const sampleScript = `---
+title: Indus Valley Civilization
+type: documentary
+lang: en
+---
+
+[title_card text="Indus Valley Civilization" subtitle="Ancient Urban Mastery"]
+Five thousand years ago, one of the earliest urban civilizations flourished along the Indus River.
+
+[map_route map="indus" points="240,520;560,360;920,220" labels="Mohenjo-daro|Harappa|Taxila"]
+Trade routes connected Mohenjo-daro, Harappa, and Taxila across hundreds of miles.
+
+[counter title="Mohenjo-daro" value="2600" suffix="BCE"]
+By 2600 BCE, brick drainage systems and grid streets set a standard for civic planning.
+
+[timeline events="2600 BCE:Mature Phase|1900 BCE:Decline|1922 CE:Rediscovery"]
+Archaeologists rediscovered the buried cities in 1922 CE after millennia underground.
+`;
+  const parsed = parseScriptText(sampleScript);
+  const project = buildProjectPlan(parsed, 'indus-valley');
+  saveProjectRecord(
+    project,
+    sampleScript,
+    '# Sources\n\n- 2600: Mature Harappan phase\n- 1900: Late Harappan decline\n- 1922: Mohenjo-daro excavations\n'
+  );
+})();
+
+// ---------------------------------------------------------------------------
+// Doctor / Environment inspection
+// ---------------------------------------------------------------------------
+function checkTool(bin, args = ['--version']) {
+  try {
+    const out = execFileSync(bin, args, { encoding: 'utf-8', timeout: 4000, stdio: ['ignore', 'pipe', 'pipe'] });
+    return { ok: true, detail: (out.split('\n')[0] || '').trim() };
+  } catch (err) {
+    return { ok: false, detail: err?.code === 'ENOENT' ? 'not installed' : 'unavailable' };
+  }
+}
+
+function buildDoctorReport() {
+  const ffmpeg = checkTool('ffmpeg', ['-version']);
+  let hfOk = false;
+  let hfDetail = 'not found';
+  try {
+    const hfPkg = JSON.parse(fs.readFileSync(path.join(STUDIO_ROOT, 'node_modules', 'hyperframes', 'package.json'), 'utf-8'));
+    hfOk = true;
+    hfDetail = `v${hfPkg.version}`;
+  } catch {
+    hfOk = false;
+  }
+  const gsapOk = fs.existsSync(GSAP_PATH);
+  const totalRamMb = Math.round(os.totalmem() / (1024 * 1024));
+  const freeRamMb = Math.round(os.freemem() / (1024 * 1024));
+
+  return {
+    checks: [
+      { name: 'Node.js', passed: true, detail: process.version },
+      { name: 'Express Web UI', passed: true, detail: `Listening on ${HOST}:${PORT}` },
+      { name: 'GSAP Local', passed: gsapOk, detail: gsapOk ? 'node_modules/gsap/dist/gsap.min.js' : 'missing' },
+      { name: 'HyperFrames Package', passed: hfOk, detail: hfDetail },
+      { name: 'Templates Loaded', passed: registry.templates.size > 0, detail: `${registry.templates.size} HTML/GSAP template(s)` },
+      { name: 'FFmpeg Binary', passed: ffmpeg.ok, detail: ffmpeg.detail },
+      { name: 'System Memory', passed: totalRamMb >= 512, detail: `total=${totalRamMb}MB free=${freeRamMb}MB` },
+      { name: 'Python / Piper / Whisper', passed: false, detail: 'Not bundled in Node.js web runtime (live HTML template preview + script/caption tools active)' },
+    ],
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Express App
+// ---------------------------------------------------------------------------
+const app = express();
+app.use(express.json({ limit: '2mb' }));
+
+// Static assets
+app.get('/vendor/gsap.min.js', (_req, res) => {
+  if (!fs.existsSync(GSAP_PATH)) {
+    return res.status(404).send('// gsap.min.js not found');
+  }
+  res.type('application/javascript').sendFile(GSAP_PATH);
+});
+
+app.use(express.static(PUBLIC_DIR));
+
+app.get('/api/health', (_req, res) => {
+  res.json({ ok: true, templates: registry.templates.size, projects: projects.size });
+});
+
+app.get('/api/doctor', (_req, res) => {
+  res.json(buildDoctorReport());
+});
+
+app.get('/api/meta', (_req, res) => {
+  res.json({
+    captionStyles: Object.keys(CAPTION_STYLES),
+    ttsVoices: TTS_VOICES,
+    templates: registry.list().map(({ htmlPath, ...rest }) => rest),
+  });
+});
+
+app.get('/api/library/regions', (_req, res) => {
+  const p = path.join(LIBRARY_DIR, 'maps', 'world_regions.json');
+  if (!fs.existsSync(p)) return res.json({ regions: {} });
+  res.type('application/json').sendFile(p);
+});
+
+app.get('/api/library/characters', (_req, res) => {
+  const p = path.join(LIBRARY_DIR, 'art', 'characters', 'default_kid', 'character.json');
+  if (!fs.existsSync(p)) return res.json({});
+  res.type('application/json').sendFile(p);
+});
+
+app.get('/api/templates', (req, res) => {
+  const type = typeof req.query.type === 'string' ? req.query.type : undefined;
+  res.json(registry.list(type).map(({ htmlPath, ...rest }) => rest));
+});
+
+// Live HTML/GSAP template preview with variable injection & timeline controls
+app.get('/api/templates/:name/preview', (req, res) => {
+  const name = String(req.params.name || '');
+  if (!registry.exists(name)) return res.status(404).send('Template not found');
+  const spec = registry.get(name);
+  let vars = {};
+  if (typeof req.query.vars === 'string') {
+    try {
+      const parsed = JSON.parse(req.query.vars);
+      if (parsed && typeof parsed === 'object') vars = parsed;
+    } catch {
+      return res.status(400).send('Invalid vars JSON');
+    }
+  }
+  const duration = Math.max(1, Math.min(60, Number(req.query.duration || spec.min_duration || 4)));
+  const lang = req.query.lang === 'ur' ? 'ur' : 'en';
+  const filled = {};
+  for (const v of spec.variables) {
+    filled[v.id] = Object.prototype.hasOwnProperty.call(vars, v.id) ? vars[v.id] : v.default;
+  }
+
+  let html = fs.readFileSync(spec.htmlPath, 'utf-8');
+  html = html.replace(/data-duration="[^"]*"/, `data-duration="${duration.toFixed(2)}"`);
+  if (lang === 'ur' && !html.includes('dir="rtl"')) {
+    html = html.replace('<html', '<html dir="rtl" lang="ur"');
+  }
+  // Safely escape JSON for inline <script>
+  const safeJson = JSON.stringify(filled).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+  const injectBefore = `<script>
+window.__hyperframes = { getVariables: function() { return ${safeJson}; } };
+</script>`;
+  const autoPlayScript = `<script>
+(function(){
+  function startPreview() {
+    var tls = window.__timelines || {};
+    var keys = Object.keys(tls);
+    if (!keys.length) return;
+    var tl = tls[keys[0]];
+    if (tl && typeof tl.play === 'function') {
+      tl.repeat(-1).repeatDelay(0.6).play(0);
+    }
+    window.addEventListener('message', function(ev) {
+      if (!ev.data || typeof ev.data !== 'object') return;
+      if (ev.data.cmd === 'play') tl.play();
+      if (ev.data.cmd === 'pause') tl.pause();
+      if (ev.data.cmd === 'restart') tl.restart();
+      if (ev.data.cmd === 'seek' && typeof ev.data.progress === 'number') {
+        tl.pause();
+        tl.progress(Math.max(0, Math.min(1, ev.data.progress)));
+      }
+    });
+  }
+  if (document.readyState === 'complete') startPreview();
+  else window.addEventListener('load', startPreview);
+})();
+</script>`;
+
+  html = html.replace('<script src="vendor/gsap.min.js"></script>', `${injectBefore}\n<script src="/vendor/gsap.min.js"></script>`);
+  html = html.replace('</body>', `${autoPlayScript}\n</body>`);
+  res.type('text/html; charset=utf-8').send(html);
+});
+
+// Projects CRUD
+app.get('/api/projects', (_req, res) => {
+  const list = Array.from(projects.values()).map((rec) => ({
+    id: rec.project.id,
+    title: rec.project.title,
+    type: rec.project.type,
+    lang: rec.project.lang,
+    sceneCount: rec.project.scenes.length,
+    duration: rec.project.voice.duration,
+    updatedAt: rec.updatedAt,
+  }));
+  res.json(list);
+});
+
+function formatProjectResponse(rec) {
+  return {
+    project: rec.project,
+    scriptText: rec.scriptText,
+    sourcesMd: rec.sourcesMd,
+    cacheMb: rec.cacheMb,
+    updatedAt: rec.updatedAt,
+    planTable: formatDryRunTable(rec.project),
+    timelineRows: timelineRows(rec.project),
+  };
+}
+
+app.get('/api/projects/:id', (req, res) => {
+  const rec = projects.get(sanitizeId(req.params.id));
+  if (!rec) return res.status(404).json({ error: 'Project not found' });
+  res.json(formatProjectResponse(rec));
+});
+
+app.post('/api/projects', (req, res) => {
+  try {
+    const name = String(req.body?.name || '').trim();
+    if (!name) return res.status(400).json({ error: 'Project name is required.' });
+    const type = VALID_TYPES.has(req.body?.type) ? req.body.type : 'documentary';
+    const lang = VALID_LANGS.has(req.body?.lang) ? req.body.lang : 'en';
+    const pid = sanitizeId(name);
+    const scriptText = `---\ntitle: ${name}\ntype: ${type}\nlang: ${lang}\n---\n\n[title_card text="${name}" subtitle="Cinematic Studio"]\nIntroduction narration goes here.\n`;
+    const parsed = parseScriptText(scriptText);
+    const project = buildProjectPlan(parsed, pid);
+    const sourcesMd = type === 'documentary' ? '# Sources\n\n- Add citations for dates and statistics here.\n' : '';
+    saveProjectRecord(project, scriptText, sourcesMd);
+    res.status(201).json(formatProjectResponse(projects.get(pid)));
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.post('/api/projects/:id/duplicate', (req, res) => {
+  const src = projects.get(sanitizeId(req.params.id));
+  if (!src) return res.status(404).json({ error: 'Project not found' });
+  let dstId = sanitizeId(`${src.project.id}-copy`);
+  let n = 2;
+  while (projects.has(dstId)) {
+    dstId = sanitizeId(`${src.project.id}-copy-${n}`);
+    n += 1;
+  }
+  const cloned = structuredClone(src.project);
+  cloned.id = dstId;
+  saveProjectRecord(cloned, src.scriptText, src.sourcesMd);
+  res.status(201).json(formatProjectResponse(projects.get(dstId)));
+});
+
+app.delete('/api/projects/:id', (req, res) => {
+  const id = sanitizeId(req.params.id);
+  if (!projects.has(id)) return res.status(404).json({ error: 'Project not found' });
+  projects.delete(id);
+  res.json({ deleted: id });
+});
+
+// Script validation & planning
+app.post('/api/projects/:id/script', (req, res) => {
+  const id = sanitizeId(req.params.id);
+  const rec = projects.get(id);
+  if (!rec) return res.status(404).json({ error: 'Project not found' });
+  const scriptText = String(req.body?.scriptText ?? '');
+  try {
+    const parsed = parseScriptText(scriptText);
+    const nextProject = buildProjectPlan(parsed, id);
+    // Preserve user's saved settings/voice choices when re-planning
+    nextProject.settings = { ...nextProject.settings, ...rec.project.settings };
+    nextProject.voice = { ...rec.project.voice, duration: nextProject.voice.duration };
+    saveProjectRecord(nextProject, scriptText, rec.sourcesMd);
+    res.json(formatProjectResponse(projects.get(id)));
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// Voice config
+app.post('/api/projects/:id/voice', (req, res) => {
+  const rec = projects.get(sanitizeId(req.params.id));
+  if (!rec) return res.status(404).json({ error: 'Project not found' });
+  const mode = String(req.body?.mode || 'tts');
+  if (!['tts', 'recorded', 'per_scene', 'silent'].includes(mode)) {
+    return res.status(400).json({ error: 'Invalid voice mode' });
+  }
+  rec.project.voice.mode = mode;
+  rec.project.voice.tts_voice = String(req.body?.tts_voice || rec.project.voice.tts_voice);
+  rec.updatedAt = new Date().toISOString();
+  res.json(formatProjectResponse(rec));
+});
+
+// Scene variable edits
+app.put('/api/projects/:id/scenes/:sceneId', (req, res) => {
+  const rec = projects.get(sanitizeId(req.params.id));
+  if (!rec) return res.status(404).json({ error: 'Project not found' });
+  const scene = rec.project.scenes.find((s) => s.id === req.params.sceneId);
+  if (!scene) return res.status(404).json({ error: 'Scene not found' });
+  const vars = req.body?.variables;
+  if (!vars || typeof vars !== 'object' || Array.isArray(vars)) {
+    return res.status(400).json({ error: 'Variables must be a JSON object.' });
+  }
+  try {
+    scene.variables = registry.exists(scene.template) ? registry.validateAndFill(scene.template, vars) : vars;
+    scene.status = 'pending';
+    rec.updatedAt = new Date().toISOString();
+    res.json(formatProjectResponse(rec));
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// Timeline operations
+app.post('/api/projects/:id/timeline/:sceneId', (req, res) => {
+  const rec = projects.get(sanitizeId(req.params.id));
+  if (!rec) return res.status(404).json({ error: 'Project not found' });
+  const scene = rec.project.scenes.find((s) => s.id === req.params.sceneId);
+  if (!scene) return res.status(404).json({ error: 'Scene not found' });
+  const dur = Number(req.body?.duration);
+  if (!Number.isFinite(dur) || dur < 1) return res.status(400).json({ error: 'Duration must be >= 1.0s.' });
+  const trans = String(req.body?.transition_out || scene.transition_out);
+  if (!['cut', 'crossfade', 'dip_to_black'].includes(trans)) return res.status(400).json({ error: 'Invalid transition.' });
+  scene.duration = dur;
+  scene.transition_out = trans;
+  scene.locked = Boolean(req.body?.locked);
+  recomputeStarts(rec.project);
+  rec.updatedAt = new Date().toISOString();
+  res.json(formatProjectResponse(rec));
+});
+
+app.post('/api/projects/:id/timeline/:sceneId/move', (req, res) => {
+  const rec = projects.get(sanitizeId(req.params.id));
+  if (!rec) return res.status(404).json({ error: 'Project not found' });
+  const direction = Number(req.body?.direction || 0);
+  const idx = rec.project.scenes.findIndex((s) => s.id === req.params.sceneId);
+  if (idx === -1) return res.status(404).json({ error: 'Scene not found' });
+  const newIdx = Math.max(0, Math.min(rec.project.scenes.length - 1, idx + (direction < 0 ? -1 : 1)));
+  if (newIdx !== idx) {
+    const tmp = rec.project.scenes[idx];
+    rec.project.scenes[idx] = rec.project.scenes[newIdx];
+    rec.project.scenes[newIdx] = tmp;
+    recomputeStarts(rec.project);
+    rec.updatedAt = new Date().toISOString();
+  }
+  res.json(formatProjectResponse(rec));
+});
+
+app.delete('/api/projects/:id/timeline/:sceneId', (req, res) => {
+  const rec = projects.get(sanitizeId(req.params.id));
+  if (!rec) return res.status(404).json({ error: 'Project not found' });
+  rec.project.scenes = rec.project.scenes.filter((s) => s.id !== req.params.sceneId);
+  recomputeStarts(rec.project);
+  rec.updatedAt = new Date().toISOString();
+  res.json(formatProjectResponse(rec));
+});
+
+// Captions
+app.post('/api/projects/:id/captions', (req, res) => {
+  const rec = projects.get(sanitizeId(req.params.id));
+  if (!rec) return res.status(404).json({ error: 'Project not found' });
+  const style = String(req.body?.caption_style || 'clean_documentary');
+  const mode = String(req.body?.caption_mode || 'ass');
+  if (!Object.prototype.hasOwnProperty.call(CAPTION_STYLES, style)) {
+    return res.status(400).json({ error: 'Invalid caption style.' });
+  }
+  if (!['ass', 'html_mov', 'none'].includes(mode)) {
+    return res.status(400).json({ error: 'Invalid caption mode.' });
+  }
+  rec.project.settings.caption_style = style;
+  rec.project.settings.caption_mode = mode;
+  rec.updatedAt = new Date().toISOString();
+  res.json(formatProjectResponse(rec));
+});
+
+app.get('/api/projects/:id/captions/export', (req, res) => {
+  const rec = projects.get(sanitizeId(req.params.id));
+  if (!rec) return res.status(404).json({ error: 'Project not found' });
+  const format = req.query.format === 'srt' ? 'srt' : 'ass';
+  const cues = buildCaptionCues(rec.project);
+  if (format === 'srt') {
+    res.setHeader('Content-Disposition', `attachment; filename="${rec.project.id}.srt"`);
+    return res.type('text/plain; charset=utf-8').send(renderSrt(cues));
+  }
+  res.setHeader('Content-Disposition', `attachment; filename="${rec.project.id}.ass"`);
+  return res.type('text/plain; charset=utf-8').send(renderAss(cues, rec.project));
+});
+
+// Audio settings
+app.post('/api/projects/:id/audio', (req, res) => {
+  const rec = projects.get(sanitizeId(req.params.id));
+  if (!rec) return res.status(404).json({ error: 'Project not found' });
+  rec.project.settings.music = String(req.body?.music || '').trim() || null;
+  rec.project.settings.music_volume = Math.max(0, Math.min(1, Number(req.body?.music_volume ?? 0.35)));
+  rec.project.settings.ambient = String(req.body?.ambient || '').trim() || null;
+  rec.updatedAt = new Date().toISOString();
+  res.json(formatProjectResponse(rec));
+});
+
+// Export / QA preflight (offline video encoding stubbed transparently)
+app.post('/api/projects/:id/export', (req, res) => {
+  const rec = projects.get(sanitizeId(req.params.id));
+  if (!rec) return res.status(404).json({ error: 'Project not found' });
+  const quality = String(req.body?.quality || 'draft');
+  const cues = buildCaptionCues(rec.project);
+  const warnings = [];
+  if (rec.project.type === 'documentary') {
+    const srcText = rec.sourcesMd || '';
+    for (const s of rec.project.scenes) {
+      const nums = s.narration.match(/\b\d+(?:[.,]\d+)?%?\b/g) || [];
+      for (const num of nums) {
+        const cleanNum = num.replace(/[%.,]+$/, '');
+        if (!srcText.includes(cleanNum)) {
+          warnings.push(`Scene ${s.id}: number/date '${num}' not cited in sources.md.`);
+        }
+      }
+    }
+  }
+  res.status(501).json({
+    error: 'Offline MP4 video rendering (HyperFrames Chrome + Piper TTS + Whisper + FFmpeg mux) is not yet migrated to the Node.js web runtime.',
+    preflight: {
+      quality,
+      scenes: rec.project.scenes.length,
+      estimated_duration_s: rec.project.voice.duration,
+      caption_cues: cues.length,
+      caption_mode: rec.project.settings.caption_mode,
+      warnings,
+    },
+  });
+});
+
+// Cache clear
+app.post('/api/projects/:id/cache/clear', (req, res) => {
+  const rec = projects.get(sanitizeId(req.params.id));
+  if (!rec) return res.status(404).json({ error: 'Project not found' });
+  const freed = rec.cacheMb;
+  rec.cacheMb = 0;
+  res.json({ freedMb: freed, currentMb: 0 });
+});
+
+// SPA fallback
+app.get('/{*splat}', (_req, res) => {
+  res.sendFile(path.join(PUBLIC_DIR, 'index.html'));
+});
+
+app.listen(PORT, HOST, () => {
+  console.log(`Cinematic Video Studio running on http://${HOST}:${PORT} (${registry.templates.size} templates loaded)`);
+});

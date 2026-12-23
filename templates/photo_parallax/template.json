@@ -1,0 +1,13 @@
+{
+  "name": "photo_parallax",
+  "types": ["documentary"],
+  "min_duration": 3.0,
+  "max_duration": 14.0,
+  "default_transition": "cut",
+  "variables": [
+    {"id": "back", "type": "string", "required": false, "default": ""},
+    {"id": "front", "type": "string", "required": false, "default": ""},
+    {"id": "caption", "type": "string", "required": false, "default": "", "max_length": 120},
+    {"id": "text", "type": "string", "required": false, "default": "", "max_length": 120}
+  ]
+}

@@ -1,0 +1,13 @@
+name,kind,source,license,commercial_ok,attribution
+Python 3.11,tool,https://www.python.org/,PSF-2.0,yes,Python Software Foundation
+HyperFrames 0.10.44,tool,https://github.com/heygen-com/hyperframes,Apache-2.0,yes,HyperFrames by HeyGen (Apache-2.0)
+GSAP 3.12.5,tool,https://gsap.com/,Standard No Charge License,yes,Animation powered by GSAP (GreenSock)
+FFmpeg,tool,https://ffmpeg.org/,LGPL-2.1/GPL-2.0 (verify build),yes,Video/Audio processing by FFmpeg
+faster-whisper,tool,https://github.com/SYSTRAN/faster-whisper,MIT,yes,Timing alignment via faster-whisper (MIT)
+piper-tts,tool,https://github.com/OHF-Voice/piper1-gpl,GPL-3.0,yes,Offline TTS by Open Home Foundation Piper (GPL-3.0)
+ur_PK-fasih-medium,model,https://huggingface.co/rhasspy/piper-voices,MIT,yes,Urdu Male TTS Voice: Fasih (MIT)
+ur_PK-aegis_female-medium,model,https://huggingface.co/rhasspy/piper-voices,MIT,yes,Urdu Female TTS Voice: Aegis (MIT)
+en_US-john-medium,model,https://huggingface.co/rhasspy/piper-voices,CC0-1.0,yes,English TTS Voice: John (CC0)
+Natural Earth 110m,map,https://www.naturalearthdata.com/,Public Domain,yes,Made with Natural Earth (Public Domain)
+Noto Nastaliq Urdu,font,https://fonts.google.com/noto/specimen/Noto+Nastaliq+Urdu,OFL-1.1,yes,Noto Nastaliq Urdu (SIL Open Font License 1.1)
+Inter,font,https://rsms.me/inter/,OFL-1.1,yes,Inter Font (SIL Open Font License 1.1)

@@ -1,0 +1,13 @@
+{
+  "name": "puppet_scene",
+  "types": ["kids"],
+  "min_duration": 3.0,
+  "max_duration": 14.0,
+  "default_transition": "crossfade",
+  "variables": [
+    {"id": "background", "type": "string", "required": false, "default": "#dbeafe"},
+    {"id": "characters", "type": "string", "required": false, "default": "Mina"},
+    {"id": "actions", "type": "string", "required": false, "default": "blink,wave,slide"},
+    {"id": "text", "type": "string", "required": false, "default": "", "max_length": 140}
+  ]
+}

@@ -1,0 +1,32 @@
+video:
+  width: 1280
+  height: 720
+  fps: 30
+  crf: 20
+  preset: veryfast
+
+render:
+  workers: 1
+  low_memory: true
+  scene_timeout_s: 600
+  quality: draft
+  chunk_seconds: 120
+  cache_max_mb: 4096
+
+audio:
+  lufs: -14.0
+  true_peak: -1.5
+  duck_db: 18.0
+
+captions:
+  max_lines: 2
+  max_chars: 32
+  safe_margin: 0.08
+
+memory:
+  warn_percent: 85.0
+
+paths:
+  ffmpeg: auto
+  node: auto
+  cache_dir: auto

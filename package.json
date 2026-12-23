@@ -1,0 +1,18 @@
+{
+  "name": "cinematic-video-studio-renderer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Pinned local HyperFrames HTML-to-MP4 renderer wrapper",
+  "type": "module",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build": "node --check server.js && node --check public/app.js",
+    "lint": "node --check server.js && node --check public/app.js"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "gsap": "3.12.5",
+    "hyperframes": "0.10.44"
+  }
+}

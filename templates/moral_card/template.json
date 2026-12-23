@@ -1,0 +1,10 @@
+{
+  "name": "moral_card",
+  "types": ["kids"],
+  "min_duration": 2.5,
+  "max_duration": 10.0,
+  "default_transition": "crossfade",
+  "variables": [
+    {"id": "text", "type": "string", "required": true, "default": "Kindness makes every day brighter.", "max_length": 140}
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "name": "story_page",
+  "types": ["kids"],
+  "min_duration": 3.0,
+  "max_duration": 14.0,
+  "default_transition": "crossfade",
+  "variables": [
+    {"id": "background", "type": "string", "required": false, "default": "#fef3c7"},
+    {"id": "text", "type": "string", "required": true, "default": "Once upon a sunny morning...", "max_length": 180}
+  ]
+}

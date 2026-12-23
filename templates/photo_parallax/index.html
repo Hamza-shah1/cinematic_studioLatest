@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en" data-composition-variables='[{"id":"back","type":"string","default":""},{"id":"front","type":"string","default":""},{"id":"caption","type":"string","default":""},{"id":"text","type":"string","default":""}]'>
+<head><meta charset="UTF-8"/><style>
+*{box-sizing:border-box;margin:0;padding:0;}
+body{width:100vw;height:100vh;overflow:hidden;background:#090d16;color:#f8fafc;font-family:system-ui,sans-serif;}
+.stage{position:relative;width:100%;height:100%;overflow:hidden;}
+.back{position:absolute;inset:-6%;background:radial-gradient(circle at 30% 30%,#1e3a5f,#090d16 70%);background-size:cover;background-position:center;filter:blur(3px) brightness(0.65);}
+.front{position:absolute;inset:10% 18%;border-radius:16px;border:1px solid rgba(255,255,255,.15);background:linear-gradient(135deg,rgba(30,41,59,.85),rgba(15,23,42,.9));background-size:cover;background-position:center;box-shadow:0 30px 70px rgba(0,0,0,.6);}
+.cap{position:absolute;left:10%;right:10%;bottom:8%;font-size:clamp(20px,2.4vw,30px);text-align:center;color:#e2e8f0;text-shadow:0 2px 10px rgba(0,0,0,.9);}
+</style></head>
+<body>
+<div class="stage" data-composition-id="photo_parallax" data-start="0" data-duration="5" data-width="1280" data-height="720">
+  <div class="back" id="bk"></div>
+  <div class="front" id="fr"></div>
+  <div class="cap" id="cp"></div>
+</div>
+<script src="vendor/gsap.min.js"></script>
+<script>
+(function(){
+  const root=document.querySelector('[data-composition-id]');
+  const dur=parseFloat(root.dataset.duration||'5');
+  const vars=(window.__hyperframes&&window.__hyperframes.getVariables())||{};
+  if(vars.back){document.getElementById('bk').style.backgroundImage=`url("${vars.back}")`;}
+  if(vars.front){document.getElementById('fr').style.backgroundImage=`url("${vars.front}")`;}
+  document.getElementById('cp').textContent=vars.caption||vars.text||'';
+  const tl=gsap.timeline({paused:true});
+  tl.fromTo('.back',{scale:1.0,x:-18},{scale:1.08,x:18,duration:dur,ease:'sine.inOut'},0);
+  tl.fromTo('.front',{scale:0.96,x:18,opacity:0},{scale:1.03,x:-14,opacity:1,duration:dur,ease:'sine.inOut'},0);
+  tl.fromTo('#cp',{y:16,opacity:0},{y:0,opacity:1,duration:0.6,ease:'power3.out'},0.2);
+  window.__timelines=window.__timelines||{};window.__timelines[root.dataset.compositionId]=tl;
+})();
+</script>
+</body>
+</html>

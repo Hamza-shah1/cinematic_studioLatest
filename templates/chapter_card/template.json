@@ -1,0 +1,11 @@
+{
+  "name": "chapter_card",
+  "types": ["documentary"],
+  "min_duration": 2.5,
+  "max_duration": 8.0,
+  "default_transition": "cut",
+  "variables": [
+    {"id": "number", "type": "string", "required": false, "default": "01", "max_length": 10},
+    {"id": "title", "type": "string", "required": true, "default": "Chapter", "max_length": 70}
+  ]
+}

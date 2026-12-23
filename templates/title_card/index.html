@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en" data-composition-variables='[{"id":"text","type":"string","default":"Title"},{"id":"subtitle","type":"string","default":""}]'>
+<head>
+<meta charset="UTF-8" />
+<style>
+@font-face{font-family:'InterLocal';src:url('fonts/Inter-Regular.ttf') format('truetype');font-display:swap;}
+@font-face{font-family:'UrduLocal';src:url('fonts/NotoNastaliqUrdu-Regular.ttf') format('truetype');font-display:swap;}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{width:100vw;height:100vh;overflow:hidden;background:#090d16;color:#f8fafc;font-family:'InterLocal',system-ui,sans-serif;}
+html[dir="rtl"] body{font-family:'UrduLocal','InterLocal',serif;line-height:2.1;}
+.stage{position:relative;width:100%;height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:8%;}
+.bg-glow{position:absolute;inset:-20%;background:radial-gradient(circle at 50% 45%,rgba(56,189,248,.22),transparent 58%);}
+.bar{width:88px;height:4px;background:#38bdf8;border-radius:4px;margin-bottom:24px;}
+h1{position:relative;font-size:clamp(36px,5.2vw,72px);font-weight:800;text-align:center;letter-spacing:-0.02em;max-width:85%;}
+p{position:relative;margin-top:16px;font-size:clamp(18px,2.2vw,30px);color:#94a3b8;text-align:center;max-width:75%;}
+</style>
+</head>
+<body>
+<div class="stage" data-composition-id="title_card" data-start="0" data-duration="4" data-width="1280" data-height="720">
+  <div class="bg-glow"></div>
+  <div class="bar"></div>
+  <h1 id="t"></h1>
+  <p id="s"></p>
+</div>
+<script src="vendor/gsap.min.js"></script>
+<script>
+(function(){
+  const root=document.querySelector('[data-composition-id]');
+  const id=root.dataset.compositionId;
+  const dur=parseFloat(root.dataset.duration||'4');
+  const vars=(window.__hyperframes&&window.__hyperframes.getVariables())||{text:'Title',subtitle:''};
+  document.getElementById('t').textContent=vars.text||'';
+  document.getElementById('s').textContent=vars.subtitle||'';
+  const tl=gsap.timeline({paused:true});
+  tl.fromTo('.bg-glow',{scale:0.85,opacity:0.4},{scale:1.15,opacity:1,duration:dur,ease:'sine.inOut'},0);
+  tl.fromTo('.bar',{scaleX:0,opacity:0},{scaleX:1,opacity:1,duration:0.55,ease:'power3.out'},0.05);
+  tl.fromTo('#t',{y:28,opacity:0,filter:'blur(8px)'},{y:0,opacity:1,filter:'blur(0px)',duration:0.7,ease:'power4.out'},0.15);
+  tl.fromTo('#s',{y:18,opacity:0},{y:0,opacity:1,duration:0.6,ease:'power3.out'},0.32);
+  window.__timelines=window.__timelines||{};
+  window.__timelines[id]=tl;
+})();
+</script>
+</body>
+</html>

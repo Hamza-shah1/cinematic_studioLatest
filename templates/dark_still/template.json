@@ -1,0 +1,11 @@
+{
+  "name": "dark_still",
+  "types": ["horror"],
+  "min_duration": 3.0,
+  "max_duration": 14.0,
+  "default_transition": "dip_to_black",
+  "variables": [
+    {"id": "image", "type": "string", "required": false, "default": ""},
+    {"id": "text", "type": "string", "required": false, "default": "", "max_length": 140}
+  ]
+}

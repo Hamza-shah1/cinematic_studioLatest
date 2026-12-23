@@ -1,0 +1,8 @@
+{
+  "name": "caption_urdu_overlay",
+  "types": ["all"],
+  "min_duration": 1.0,
+  "max_duration": 900.0,
+  "default_transition": "cut",
+  "variables": [{"id": "cues", "type": "list", "required": true, "default": []}]
+}

@@ -1,0 +1,6 @@
+{
+  "source": "Natural Earth 110m (Public Domain)",
+  "regions": {
+    "indus": {"bounds": [66.0, 23.5, 76.5, 34.5], "points": {"Mohenjo-daro": [68.138, 27.329], "Harappa": [72.864, 30.629], "Taxila": [72.828, 33.746]}}
+  }
+}

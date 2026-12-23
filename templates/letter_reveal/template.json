@@ -1,0 +1,11 @@
+{
+  "name": "letter_reveal",
+  "types": ["horror"],
+  "min_duration": 3.0,
+  "max_duration": 14.0,
+  "default_transition": "dip_to_black",
+  "variables": [
+    {"id": "lines", "type": "string", "required": false, "default": "Do not open the basement door.|It knocks only after midnight.", "max_length": 240},
+    {"id": "text", "type": "string", "required": false, "default": "", "max_length": 240}
+  ]
+}

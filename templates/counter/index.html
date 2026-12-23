@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en" data-composition-variables='[{"id":"title","type":"string","default":"Metric"},{"id":"value","type":"number","default":2600},{"id":"suffix","type":"string","default":"BCE"}]'>
+<head>
+<meta charset="UTF-8" />
+<style>
+@font-face{font-family:'InterLocal';src:url('fonts/Inter-Regular.ttf') format('truetype');font-display:swap;}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{width:100vw;height:100vh;overflow:hidden;background:#0c1220;color:#f1f5f9;font-family:'InterLocal',system-ui,sans-serif;}
+.stage{position:relative;width:100%;height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:8%;}
+.card{background:rgba(30,41,59,.65);border:1px solid rgba(251,191,36,.35);border-radius:20px;padding:48px 72px;text-align:center;}
+.num{font-size:clamp(54px,7vw,108px);font-weight:800;font-variant-numeric:tabular-nums;color:#fbbf24;}
+.title{margin-top:14px;font-size:clamp(22px,2.8vw,38px);color:#cbd5e1;letter-spacing:0.04em;}
+</style>
+</head>
+<body>
+<div class="stage" data-composition-id="counter" data-start="0" data-duration="4" data-width="1280" data-height="720">
+  <div class="card"><div class="num" id="n">0</div><div class="title" id="lbl"></div></div>
+</div>
+<script src="vendor/gsap.min.js"></script>
+<script>
+(function(){
+  const root=document.querySelector('[data-composition-id]');
+  const id=root.dataset.compositionId;
+  const dur=parseFloat(root.dataset.duration||'4');
+  const vars=(window.__hyperframes&&window.__hyperframes.getVariables())||{title:'Mohenjo-daro',value:2600,suffix:'BCE'};
+  const target=Number(vars.value)||0;
+  const suffix=vars.suffix?(' '+vars.suffix):'';
+  document.getElementById('lbl').textContent=vars.title||'';
+  const obj={v:0}, numEl=document.getElementById('n');
+  const tl=gsap.timeline({paused:true});
+  tl.fromTo('.card',{scale:0.92,opacity:0,y:24},{scale:1,opacity:1,y:0,duration:0.55,ease:'power3.out'},0);
+  tl.fromTo(obj,{v:0},{v:target,duration:Math.min(2.2,dur*0.58),ease:'power2.out',onUpdate:()=>{numEl.textContent=Math.round(obj.v).toLocaleString()+suffix;}},0.15);
+  tl.fromTo('.card',{y:0},{y:-6,duration:dur-0.6,ease:'sine.inOut'},0.6);
+  window.__timelines=window.__timelines||{};
+  window.__timelines[id]=tl;
+})();
+</script>
+</body>
+</html>

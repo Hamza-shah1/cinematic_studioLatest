@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en" data-composition-variables='[{"id":"map","type":"string","default":"indus"},{"id":"points","type":"string","default":"240,520;560,360;920,220"},{"id":"labels","type":"string","default":"Mohenjo-daro|Harappa|Taxila"}]'>
+<head>
+<meta charset="UTF-8" />
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+body{width:100vw;height:100vh;overflow:hidden;background:#0b1524;color:#e2e8f0;font-family:system-ui,sans-serif;}
+svg{width:100%;height:100%;}
+</style>
+</head>
+<body>
+<div data-composition-id="map_route" data-start="0" data-duration="5" data-width="1280" data-height="720" style="width:100%;height:100%;">
+<svg viewBox="0 0 1280 720" id="svg">
+  <defs><pattern id="grid" width="64" height="64" patternUnits="userSpaceOnUse"><path d="M 64 0 L 0 0 0 64" fill="none" stroke="rgba(148,163,184,0.12)" stroke-width="1"/></pattern></defs>
+  <rect width="1280" height="720" fill="url(#grid)"/>
+  <path d="M120,590 C280,500 350,430 510,370 C670,310 810,290 1050,140" fill="none" stroke="#1e3a5f" stroke-width="26" stroke-linecap="round"/>
+  <path id="route" fill="none" stroke="#f59e0b" stroke-width="5" stroke-linecap="round"/>
+  <g id="pins"></g>
+</svg>
+</div>
+<script src="vendor/gsap.min.js"></script>
+<script>
+(function(){
+  const root=document.querySelector('[data-composition-id]');
+  const id=root.dataset.compositionId;
+  const dur=parseFloat(root.dataset.duration||'5');
+  const vars=(window.__hyperframes&&window.__hyperframes.getVariables())||{};
+  const pts=(vars.points||'240,520;560,360;920,220').split(';').map(s=>s.split(',').map(Number));
+  const labels=(vars.labels||'Start|Mid|End').split('|');
+  const d=pts.map((p,i)=>(i===0?'M':'L')+p[0]+','+p[1]).join(' ');
+  const route=document.getElementById('route');
+  route.setAttribute('d',d);
+  const len=route.getTotalLength()||600;
+  route.style.strokeDasharray=len;
+  route.style.strokeDashoffset=len;
+  const pins=document.getElementById('pins');
+  const pinEls=[];
+  pts.forEach((p,i)=>{
+    const g=document.createElementNS('http://www.w3.org/2000/svg','g');
+    const c=document.createElementNS('http://www.w3.org/2000/svg','circle');
+    c.setAttribute('cx',p[0]);c.setAttribute('cy',p[1]);c.setAttribute('r','10');c.setAttribute('fill','#38bdf8');
+    const t=document.createElementNS('http://www.w3.org/2000/svg','text');
+    t.setAttribute('x',p[0]+16);t.setAttribute('y',p[1]+6);t.setAttribute('fill','#f8fafc');t.setAttribute('font-size','22');
+    t.textContent=labels[i]||'';
+    g.appendChild(c);g.appendChild(t);pins.appendChild(g);pinEls.push(g);
+  });
+  const tl=gsap.timeline({paused:true});
+  tl.fromTo(route,{strokeDashoffset:len},{strokeDashoffset:0,duration:dur*0.72,ease:'power2.inOut'},0.1);
+  pinEls.forEach((el,i)=>{tl.fromTo(el,{opacity:0,scale:0.6},{opacity:1,scale:1,duration:0.4,ease:'back.out(1.6)'},0.1+i*(dur*0.6/Math.max(1,pinEls.length)));});
+  window.__timelines=window.__timelines||{};
+  window.__timelines[id]=tl;
+})();
+</script>
+</body>
+</html>
