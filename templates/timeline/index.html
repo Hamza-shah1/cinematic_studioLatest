@@ -1,17 +1,29 @@
 <!DOCTYPE html>
-<html lang="en" data-composition-variables='[{"id":"events","type":"string","default":"2600 BCE:Rise|1900 BCE:Decline|1922 CE:Discovery"}]'>
+<html lang="en" data-composition-variables='[{"id":"title","type":"string","default":""},{"id":"image","type":"string","default":""},{"id":"events","type":"string","default":"2600 BCE:Rise|1900 BCE:Decline|1922 CE:Discovery"}]'>
 <head><meta charset="UTF-8"/><style>
+@font-face{font-family:'InterLocal';src:url('fonts/Inter-Regular.ttf') format('truetype');font-display:swap;}
 *{box-sizing:border-box;margin:0;padding:0;}
-body{width:100vw;height:100vh;overflow:hidden;background:#090d16;color:#f1f5f9;font-family:system-ui,sans-serif;}
-.stage{width:100%;height:100%;display:flex;flex-direction:column;justify-content:center;padding:8%;}
-.line{height:4px;background:#38bdf8;width:100%;margin:24px 0;transform-origin:left center;}
-.row{display:flex;justify-content:space-between;gap:24px;}
-.item{flex:1;background:#1e293b;padding:20px;border-radius:12px;border-top:3px solid #fbbf24;}
-.yr{font-size:24px;font-weight:800;color:#fbbf24;}
-.desc{margin-top:8px;font-size:20px;color:#cbd5e1;}
+body{width:100vw;height:100vh;overflow:hidden;background:#060a12;color:#f1f5f9;font-family:'InterLocal',system-ui,sans-serif;}
+.stage{position:relative;width:100%;height:100%;display:flex;flex-direction:column;justify-content:center;padding:7% 7%;overflow:hidden;}
+.bg{position:absolute;inset:-4%;background-size:cover;background-position:center;filter:blur(6px) brightness(0.28) saturate(1.1);display:none;}
+.bg.active{display:block;}
+.vignette{position:absolute;inset:0;background:radial-gradient(ellipse at center,rgba(6,10,18,0.28),rgba(4,7,14,0.9));pointer-events:none;}
+h2{position:relative;z-index:2;font-size:clamp(26px,3.6vw,46px);font-weight:900;letter-spacing:-0.02em;margin-bottom:26px;color:#fff;}
+.line{position:relative;z-index:2;height:4px;background:linear-gradient(90deg,#ef4444,#f59e0b,#10b981);width:100%;margin:0 0 28px;border-radius:4px;transform-origin:left center;}
+.row{position:relative;z-index:2;display:flex;justify-content:space-between;gap:20px;}
+.item{flex:1;background:rgba(15,23,42,0.82);padding:22px 20px;border-radius:14px;border:1px solid rgba(255,255,255,0.12);border-top:4px solid #10b981;backdrop-filter:blur(8px);box-shadow:0 18px 40px rgba(0,0,0,0.45);}
+.item.crisis{border-top-color:#ef4444;}
+.item.mid{border-top-color:#f59e0b;}
+.yr{font-size:clamp(18px,2.1vw,24px);font-weight:900;color:#fbbf24;letter-spacing:0.04em;text-transform:uppercase;}
+.item.crisis .yr{color:#fca5a5;}
+.item.ok .yr{color:#6ee7b7;}
+.desc{margin-top:10px;font-size:clamp(15px,1.7vw,19px);line-height:1.45;color:#e2e8f0;}
 </style></head>
 <body>
 <div class="stage" data-composition-id="timeline" data-start="0" data-duration="5" data-width="1280" data-height="720">
+  <div class="bg" id="bg"></div>
+  <div class="vignette"></div>
+  <h2 id="ttl"></h2>
   <div class="line"></div>
   <div class="row" id="row"></div>
 </div>
@@ -21,18 +33,24 @@ body{width:100vw;height:100vh;overflow:hidden;background:#090d16;color:#f1f5f9;f
   const root=document.querySelector('[data-composition-id]');
   const dur=parseFloat(root.dataset.duration||'5');
   const vars=(window.__hyperframes&&window.__hyperframes.getVariables())||{};
+  if(vars.image){const bg=document.getElementById('bg');bg.style.backgroundImage=`url("${vars.image}")`;bg.classList.add('active');}
+  const ttl=document.getElementById('ttl');
+  if(vars.title) ttl.textContent=vars.title; else ttl.style.display='none';
   const items=(vars.events||'2600 BCE:Rise|1900 BCE:Decline|1922 CE:Discovery').split('|').slice(0,4);
   const row=document.getElementById('row');
-  const els=items.map(s=>{
+  const els=items.map((s,i)=>{
     const [yr,...rest]=s.split(':');
-    const d=document.createElement('div');d.className='item';
+    const d=document.createElement('div');
+    d.className='item ' + (i===0?'crisis':(i===items.length-1?'ok':'mid'));
     const y=document.createElement('div');y.className='yr';y.textContent=(yr||'').trim();
     const tx=document.createElement('div');tx.className='desc';tx.textContent=rest.join(':').trim();
     d.appendChild(y);d.appendChild(tx);row.appendChild(d);return d;
   });
   const tl=gsap.timeline({paused:true});
-  tl.fromTo('.line',{scaleX:0},{scaleX:1,duration:dur*0.5,ease:'power2.out'},0);
-  els.forEach((el,i)=>tl.fromTo(el,{y:28,opacity:0},{y:0,opacity:1,duration:0.45,ease:'power3.out'},0.15+i*0.35));
+  if(vars.image) tl.fromTo('#bg',{scale:1.0},{scale:1.08,duration:dur,ease:'sine.inOut'},0);
+  if(vars.title) tl.fromTo('#ttl',{y:-16,opacity:0},{y:0,opacity:1,duration:0.5,ease:'power3.out'},0.05);
+  tl.fromTo('.line',{scaleX:0},{scaleX:1,duration:Math.min(1.6,dur*0.4),ease:'power2.out'},0.1);
+  els.forEach((el,i)=>tl.fromTo(el,{y:30,opacity:0},{y:0,opacity:1,duration:0.5,ease:'power3.out'},0.2+i*0.32));
   window.__timelines=window.__timelines||{};window.__timelines[root.dataset.compositionId]=tl;
 })();
 </script>

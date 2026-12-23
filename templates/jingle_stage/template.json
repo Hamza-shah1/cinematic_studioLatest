@@ -1,0 +1,14 @@
+{
+  "name": "jingle_stage",
+  "types": ["kids"],
+  "min_duration": 4.0,
+  "max_duration": 18.0,
+  "default_transition": "crossfade",
+  "variables": [
+    {"id": "image", "type": "string", "required": true, "default": ""},
+    {"id": "action", "type": "string", "required": true, "default": "mama_warning"},
+    {"id": "speaker", "type": "string", "required": false, "default": ""},
+    {"id": "bubble", "type": "string", "required": false, "default": ""},
+    {"id": "text", "type": "string", "required": false, "default": "", "max_length": 240}
+  ]
+}

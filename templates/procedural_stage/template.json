@@ -1,0 +1,23 @@
+{
+  "name": "procedural_stage",
+  "types": ["kids", "horror", "documentary", "all"],
+  "min_duration": 2.5,
+  "max_duration": 20.0,
+  "default_transition": "crossfade",
+  "variables": [
+    { "id": "env", "type": "string", "required": false, "default": "village_sunny" },
+    { "id": "style", "type": "string", "required": false, "default": "cartoon" },
+    { "id": "mood", "type": "string", "required": false, "default": "story_calm" },
+    { "id": "camera", "type": "string", "required": false, "default": "slow_pan" },
+    { "id": "particle", "type": "string", "required": false, "default": "dust" },
+    { "id": "motion", "type": "string", "required": false, "default": "talk_gesture" },
+    { "id": "overlay", "type": "string", "required": false, "default": "idle" },
+    { "id": "blend", "type": "number", "required": false, "default": 0.35 },
+    { "id": "actor", "type": "string", "required": false, "default": "char_car_0001" },
+    { "id": "actor2", "type": "string", "required": false, "default": "" },
+    { "id": "speaker", "type": "string", "required": false, "default": "" },
+    { "id": "label", "type": "string", "required": false, "default": "" },
+    { "id": "headline", "type": "string", "required": false, "default": "" },
+    { "id": "lowRam", "type": "string", "required": false, "default": "0" }
+  ]
+}

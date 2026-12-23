@@ -4,6 +4,14 @@ import path from 'node:path';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { CharacterVault, generateCharacterBlueprint, getCharacterCacheStats } from './engine/characterFactory.js';
+import { listMotionClips, blendMotions } from './engine/motionLibrary.js';
+import { listCameraTracks } from './engine/cameraLibrary.js';
+import { ENVIRONMENTS, autoDirectScript } from './engine/sceneEngine.js';
+import { ExportQueue } from './engine/exportQueue.js';
+
+const characterVault = new CharacterVault(600);
+const exportQueue = new ExportQueue();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -637,6 +645,131 @@ function saveProjectRecord(project, scriptText, sourcesMd = '') {
 }
 
 (function seedInitialProject() {
+  const jensenDocScript = `---
+title: The 11-Day Comeback: Jensen Huang
+type: documentary
+lang: en
+---
+
+[title_card text="The 11-Day Comeback" subtitle="How Jensen Huang Returned to Nvidia · Nov 12–23, 2026" image="/src/assets/images/doc_nvidia_hq_night_1798030959941.jpg"]
+On November 12, 2026, Nvidia stunned the tech world. Just eleven days later, Jensen Huang was back.
+
+[doc_shot image="/src/assets/images/doc_nvidia_hq_night_1798030959941.jpg" date="NOV 2026 · SANTA CLARA" kicker="PROLOGUE · THE AI EMPIRE" headline="A $4 Trillion Giant Under Storm Clouds" caption="Nvidia powered the global AI boom—yet had no traditional succession plan ready." mood="storm" camera="push-in" action="doc_boom"]
+Late October reports over personal conduct brought intense compliance pressure straight to Nvidia's headquarters in Santa Clara.
+
+[doc_shot image="/src/assets/images/doc_boardroom_empty_1798030958964.jpg" date="NOV 12, 2026 · DAY 01" kicker="ACT I · THE EXIT" headline="The Resignation That Shocked Tech" caption="Board accepted his exit on Nov 11 and announced it Nov 12. CFO Colette Kress stepped in as Interim CEO." mood="crisis" camera="pull-out" action="doc_tension"]
+Under boardroom pressure, Jensen Huang resigned as CEO and director. CFO Colette Kress immediately became interim CEO.
+
+[doc_shot image="/src/assets/images/doc_stock_crash_floor_1798030961486.jpg" date="NOV 12, 2026 · MARKET OPEN" kicker="THE FALLOUT" headline="14% Single-Day Stock Crash" caption="Wall Street panicked as market value dropped below $4 Trillion." mood="crisis" camera="pan-right" action="ticker_drop"]
+Wall Street reacted instantly. Nvidia stock plunged roughly 14 percent in one day, erasing massive market value.
+
+[doc_shot image="/src/assets/images/doc_silicon_wafer_macro_1798030961095.jpg" date="NOV 17, 2026 · DAY 05" kicker="ACT II · THE INTERIM TEST" headline="$115.8 Billion Revenue Amid Chaos" caption="Colette Kress steadied Q3 FY27 earnings, yet investors kept asking one question: who leads next?" mood="emerald" camera="push-in" action="doc_pulse"]
+Five days later, Colette Kress posted 115.8 billion dollars in quarterly revenue—yet the founder's absence loomed large.
+
+[counter title="Stand With Jensen Petition" subtitle="Employees, shareholders & global tech leaders united behind one demand." value="180000" suffix="+ SIGNATURES" accent="amber" image="/src/assets/images/doc_keynote_silhouette_1798030961230.jpg"]
+The Stand With Jensen campaign surged past 180,000 signatures as employees and investors demanded his return.
+
+[timeline title="11 Days That Shook Wall Street" image="/src/assets/images/doc_boardroom_empty_1798030958964.jpg" events="Nov 12:Resignation announced · Stock -14%|Nov 17:Colette Kress leads $115.8B Q3 call|Nov 18–22:180K+ petition · No ready successor|Nov 23:Unanimous return · Stock +31.5%"]
+With no clear successor inside the boardroom, employee pressure and market anxiety shifted the entire fight.
+
+[bar_chart title="The Historic Stock Whiplash" subtitle="Single-day share price swing (%) on Exit Day vs Comeback Day" labels="Nov 12 Exit Day|Nov 23 Comeback Day" values="-14|31.5" colors="crimson|emerald" unit="%" image="/src/assets/images/doc_stock_crash_floor_1798030961486.jpg"]
+Shares dropped 14 percent on exit day—then skyrocketed 31.5 percent the moment his return hit the wire.
+
+[counter title="Market Cap Added in One Day" subtitle="Nvidia's board unanimously reinstated Jensen Huang on November 23, 2026." prefix="+$" value="954" suffix="BILLION" accent="emerald" image="/src/assets/images/doc_sunrise_recovery_1798030961429.jpg"]
+On November 23, the board unanimously reinstated Huang—adding nearly 954 billion dollars in a single session.
+
+[doc_shot image="/src/assets/images/doc_sunrise_recovery_1798030961429.jpg" date="NOV 23, 2026 · DAY 11" kicker="EPILOGUE · BACK ON STAGE" headline="Unfinished Business Ahead" caption="Colette Kress returned to CFO. The comeback succeeded, while governance scrutiny continues." mood="dawn" camera="pull-out" action="rally_rise"]
+The comeback proved the power of a founder—even as governance scrutiny and succession questions remain open.
+`;
+  const jensenParsed = parseScriptText(jensenDocScript);
+  const jensenProject = buildProjectPlan(jensenParsed, 'jensen-huang-11-day-comeback');
+  saveProjectRecord(
+    jensenProject,
+    jensenDocScript,
+    `# Sources & Verified Timeline (Nov 2026)
+
+- 11 November 2026: Nvidia board accepts Jensen Huang's resignation; publicly announced 12 November 2026.
+- 12 November 2026: Nvidia stock drops ~14% in a single day, falling below $4 trillion market cap; CFO Colette Kress named Interim CEO.
+- 17 November 2026: Interim CEO Colette Kress presents Q3 FY27 earnings with $115.8 billion revenue.
+- 18–22 November 2026: "Stand With Jensen" open letter/petition surpasses 180,000 signatures (180000).
+- 23 November 2026: Nvidia board unanimously reinstates Jensen Huang after 11 days; stock surges 31.5%, adding ~$954 billion in market capitalization.
+`
+  );
+
+  const wolfScript = `---
+title: Bhediya aur Bakri ke Saat Bache
+type: kids
+lang: en
+---
+
+[title_card text="Bhediya aur Bakri ke Saat Bache" subtitle="Classic Fairy Tale · Animated Episode" image="/src/assets/images/jt_poster_wolf_goats_1798029727097.jpg"]
+Ek khoobsurat gaon mein ek pyari bakri apni saat nanhi bachchon ke saath rehti thi.
+
+[jingle_stage image="/src/assets/images/jt_bg_cottage_int_1798029724864.jpg" action="mama_warning" speaker="Ammi Bakri" bubble="Mere bachon! Darwaza kisi anjaan ke liye mat kholna!"]
+Ammi bakri jungal se ghaas lene ja rahi thi. Usne bachon ko chalak bhediye se hoshiyaar rehne ko kaha.
+
+[jingle_stage image="/src/assets/images/jt_bg_cottage_ext_1798029724778.jpg" action="mama_leaves" speaker="Bhediya" bubble="Hehe! Ammi gayi, ab meri baari!"]
+Jaise hi ammi ghar se nikli, jhadi ke peeche chhupa hua chalak bhediya muskurane laga.
+
+[jingle_stage image="/src/assets/images/jt_bg_cottage_int_1798029724864.jpg" action="wolf_knock_1" speaker="Bhediya" bubble="Thak thak! Darwaza kholo bachon, Ammi aa gayi!"]
+Bhediye ne darwaza khatkhataya. Par samajhdaar bachon ne bhari aawaz aur kaala panja pehchaan kar mana kar diya!
+
+[jingle_stage image="/src/assets/images/jt_bg_mill_lane_1798029725783.jpg" action="wolf_flour_mill" speaker="Bhediya" bubble="Ab aata laga kar panja bilkul safed kar leta hoon!"]
+Chalak bhediya chakki par gaya aur apne panjon par safed aata laga kar meethi aawaz ki mashq ki.
+
+[jingle_stage image="/src/assets/images/jt_bg_cottage_int_1798029724864.jpg" action="wolf_trick_enter" speaker="Chhota Bacha" bubble="Bachao! Main badi ghadi mein chhup jaata hoon!"]
+Safed panja dekh kar bachon ne darwaza khol diya! Bhediya andar aaya aur sabse chhota bacha ghadi mein chhup gaya.
+
+[jingle_stage image="/src/assets/images/jt_bg_cottage_int_1798029724864.jpg" action="mama_returns_rescue" speaker="Ammi Bakri" bubble="Shukr hai! Mere saare bache bilkul safe hain!"]
+Ammi jaldi ghar lauti. Chhote bache ne sab bataya aur Ammi ne apne sabhi saat bachon ko surakshit bacha liya!
+
+[jingle_stage image="/src/assets/images/jt_bg_forest_path_1798029725046.jpg" action="wolf_chased_away" speaker="Bhediya" bubble="Aiyoo! Maaf karo Ammi, main phir kabhi nahi aaunga!"]
+Bahadur Ammi bakri ne bhediye ko jungal se door bhaga diya. Bhediya darr kar bhaag khada hua!
+
+[jingle_stage image="/src/assets/images/jt_bg_meadow_finale_1798029726615.jpg" action="happy_finale" speaker="Saare Bache" bubble="Hurrah! Ammi ke saath hamesha khushi hi khushi!"]
+Dhoop se chamakte maidan mein Ammi aur unke saaton bache khushi se naachne lage.
+
+[moral_card title="SEEKH / MORAL" image="/src/assets/images/jt_poster_wolf_goats_1798029727097.jpg" text="Hamesha apne maa-baap ki baat maano aur anjaan logon par kabhi bharosa mat karo."]
+Yaad rakho bachon: samajhdaari aur hoshiyaari humein har mushkil se bacha leti hai.
+`;
+  const wolfParsed = parseScriptText(wolfScript);
+  const wolfProject = buildProjectPlan(wolfParsed, 'wolf-and-seven-goats');
+  saveProjectRecord(wolfProject, wolfScript, '');
+
+  const cartoonScript = `---
+title: Mina & The Lost Lantern
+type: kids
+lang: en
+---
+
+[title_card text="Mina & The Lost Lantern" subtitle="A Magical Tale of Courage & Kindness" image="/src/assets/images/cartoon_scene_1_village_1798029358777.jpg"]
+Ek khoobsurat gaon mein Mina aur uska pyara dost Pip rehte thay. Ek shaam dono sair par nikal pade.
+
+[puppet_scene image="/src/assets/images/cartoon_scene_1_village_1798029358777.jpg" camera="push-in" mood="golden" speaker="Mina" bubble="Chalo Pip! Aaj jungal ke kinare nayi roshni dhoondte hain!"]
+Sunheri dhoop mein chamakte gaon ki galiyon se guzarte hue, Mina aur uski nanhi lomdi Pip behad khush thay.
+
+[puppet_scene image="/src/assets/images/cartoon_scene_2_forest_1798029359522.jpg" camera="pan-right" mood="forest" speaker="Pip" bubble="Dekho Mina! Wahan lakdi par ek chamakti hui laaltain hai!"]
+Shaam dhalte hi woh sabz jungal mein pahunche, jahan jugnu naach rahe thay aur ek khoi hui sunheri laaltain chamak rahi thi.
+
+[puppet_scene image="/src/assets/images/cartoon_scene_3_bridge_1798029362045.jpg" camera="push-in" mood="moonlit" speaker="Mina" bubble="Fikar mat karo choti laaltain, hum tumhein ghar zaroor pahunchayenge."]
+Chaand ki roshni mein lakdi ke pul par baith kar Mina ne laaltain ko pyar se uthaya. Paani ke kamal phool bhi muskura uthe.
+
+[puppet_scene image="/src/assets/images/cartoon_scene_4_storm_1798029360491.jpg" camera="pull-out" mood="storm" speaker="Mina" bubble="Hawa tez hai, par hum mil kar is roshni ko bachayenge!"]
+Achanak thandi hawa aur badal ghir aaye! Mina ne ek bade patte se laaltain ko dhak liya aur Pip uske saath himmat se khada raha.
+
+[story_page title="Chapter 2 · The Golden Promise" image="/src/assets/images/cartoon_char_mina_pip_1798029363251.jpg"]
+Sachchi dosti aur himmat ke aage koi andhera nahi tik sakta. Dono dost subah tak muskurate rahe.
+
+[puppet_scene image="/src/assets/images/cartoon_scene_5_sunrise_1798029362127.jpg" camera="pull-out" mood="sunrise" speaker="Mina" bubble="Wah! Poora gaon dobara roshan ho gaya!"]
+Jaise hi subah hui, Mina ne laaltain upar uthayi. Hazaron sunhere jugnu pure gaon par roshni bikherne lage!
+
+[moral_card title="SEEKH / MORAL" image="/src/assets/images/cartoon_char_mina_pip_1798029363251.jpg" text="Choti si meherbani aur himmat kisi ki bhi duniya roshan kar sakti hai."]
+Yaad rakho bachon: hamesha doosron ki madad karo, kyunki sachchi roshni dil ki meherbani se aati hai.
+`;
+  const cartoonParsed = parseScriptText(cartoonScript);
+  const cartoonProject = buildProjectPlan(cartoonParsed, 'mina-and-the-lost-lantern');
+  saveProjectRecord(cartoonProject, cartoonScript, '');
+
   const sampleScript = `---
 title: Indus Valley Civilization
 type: documentary
@@ -719,6 +852,7 @@ app.get('/vendor/gsap.min.js', (_req, res) => {
   res.type('application/javascript').sendFile(GSAP_PATH);
 });
 
+app.use('/src/assets', express.static(path.join(STUDIO_ROOT, 'src', 'assets')));
 app.use(express.static(PUBLIC_DIR));
 
 app.get('/api/health', (_req, res) => {
@@ -770,6 +904,7 @@ app.get('/api/templates/:name/preview', (req, res) => {
   }
   const duration = Math.max(1, Math.min(60, Number(req.query.duration || spec.min_duration || 4)));
   const lang = req.query.lang === 'ur' ? 'ur' : 'en';
+  const shouldLoop = req.query.loop !== '0';
   const filled = {};
   for (const v of spec.variables) {
     filled[v.id] = Object.prototype.hasOwnProperty.call(vars, v.id) ? vars[v.id] : v.default;
@@ -793,7 +928,7 @@ window.__hyperframes = { getVariables: function() { return ${safeJson}; } };
     if (!keys.length) return;
     var tl = tls[keys[0]];
     if (tl && typeof tl.play === 'function') {
-      tl.repeat(-1).repeatDelay(0.6).play(0);
+      ${shouldLoop ? 'tl.repeat(-1).repeatDelay(0.6).play(0);' : 'tl.play(0);'}
     }
     window.addEventListener('message', function(ev) {
       if (!ev.data || typeof ev.data !== 'object') return;
@@ -1066,6 +1201,136 @@ app.post('/api/projects/:id/cache/clear', (req, res) => {
   const freed = rec.cacheMb;
   rec.cacheMb = 0;
   res.json({ freedMb: freed, currentMb: 0 });
+});
+
+// ---------------------------------------------------------------------------
+// Offline Procedural Engine API (Character Vault, Motion, Camera, Auto-Direct)
+// ---------------------------------------------------------------------------
+app.get('/api/engine/status', (_req, res) => {
+  const mem = process.memoryUsage();
+  res.json({
+    ok: true,
+    characters: characterVault.items.length,
+    approxBlueprintKb: Math.round((characterVault.items.length * 640) / 1024),
+    cache: getCharacterCacheStats(),
+    motions: listMotionClips().length,
+    cameras: listCameraTracks().length,
+    environments: Object.keys(ENVIRONMENTS).length,
+    nodeRssMb: Math.round(mem.rss / (1024 * 1024)),
+    queuedJobs: exportQueue.list().length,
+  });
+});
+
+app.get('/api/engine/characters', (req, res) => {
+  res.json(characterVault.search({
+    q: req.query.q,
+    style: req.query.style,
+    role: req.query.role,
+    tag: req.query.tag,
+    offset: Number(req.query.offset || 0),
+    limit: Number(req.query.limit || 24),
+  }));
+});
+
+app.post('/api/engine/characters/batch', (req, res) => {
+  const count = Math.max(1, Math.min(10000, Number(req.body?.count || 600)));
+  const style = String(req.body?.style || 'all');
+  const replace = Boolean(req.body?.replace);
+  const startSeed = replace ? 1 : characterVault.items.length + 1;
+  const stats = characterVault.generateBatch(count, { style, startSeed, replace });
+  res.json(stats);
+});
+
+app.get('/api/engine/characters/:id', (req, res) => {
+  const id = String(req.params.id || '');
+  let bp = characterVault.get(id);
+  if (!bp) {
+    const m = id.match(/^char_(car|hor|doc)_(\d+)$/);
+    if (m) {
+      const styleMap = { car: 'cartoon', hor: 'horror', doc: 'documentary' };
+      bp = generateCharacterBlueprint(Number(m[2]), styleMap[m[1]]);
+    }
+  }
+  if (!bp) return res.status(404).json({ error: 'Character blueprint not found' });
+  res.json(bp);
+});
+
+app.get('/api/engine/motions', (_req, res) => {
+  res.json(listMotionClips());
+});
+
+app.get('/api/engine/blend', (req, res) => {
+  const base = String(req.query.base || 'idle');
+  const overlay = String(req.query.overlay || 'idle');
+  const intensity = Number(req.query.intensity ?? 0.4);
+  res.json(blendMotions(base, overlay, intensity));
+});
+
+app.get('/api/engine/cameras', (_req, res) => {
+  res.json(listCameraTracks());
+});
+
+app.get('/api/engine/environments', (req, res) => {
+  const style = String(req.query.style || 'all');
+  const list = Object.values(ENVIRONMENTS).filter((e) => style === 'all' || e.style === style);
+  res.json(list);
+});
+
+app.post('/api/engine/auto-direct', (req, res) => {
+  try {
+    const result = autoDirectScript(req.body?.script || '', characterVault, {
+      style: req.body?.style || 'cartoon',
+      title: req.body?.title || '',
+      lang: req.body?.lang || 'en',
+      ramSafe: Boolean(req.body?.ramSafe),
+    });
+    const pid = sanitizeId(`${result.title}-${Date.now().toString(36).slice(-4)}`);
+    const parsed = parseScriptText(result.scriptText);
+    const project = buildProjectPlan(parsed, pid);
+    saveProjectRecord(project, result.scriptText, '# Auto-Directed Scene Blueprint\n\nGenerated offline with local procedural rules.\n');
+    res.status(201).json({
+      projectData: formatProjectResponse(projects.get(pid)),
+      scenesJson: result.scenes,
+      cast: result.cast,
+      totalDuration: result.totalDuration,
+    });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.get('/api/engine/export-queue', (_req, res) => {
+  res.json(exportQueue.list());
+});
+
+app.post('/api/projects/:id/export-chunked', (req, res) => {
+  const rec = projects.get(sanitizeId(req.params.id));
+  if (!rec) return res.status(404).json({ error: 'Project not found' });
+  const job = exportQueue.enqueue(rec.project, {
+    quality: req.body?.quality || 'draft',
+    ramSafe: Boolean(req.body?.ramSafe),
+  });
+  res.status(201).json(job);
+});
+
+app.get('/api/projects/:id/bundle', (req, res) => {
+  const rec = projects.get(sanitizeId(req.params.id));
+  if (!rec) return res.status(404).json({ error: 'Project not found' });
+  const actorIds = new Set();
+  for (const s of rec.project.scenes) {
+    if (s.variables?.actor) actorIds.add(s.variables.actor);
+    if (s.variables?.actor2) actorIds.add(s.variables.actor2);
+  }
+  const actors = Array.from(actorIds).map((aid) => characterVault.get(aid)).filter(Boolean);
+  res.setHeader('Content-Disposition', `attachment; filename="${rec.project.id}.bundle.json"`);
+  res.json({
+    schema: 'studio.bundle.v1',
+    project: rec.project,
+    actors,
+    motions: listMotionClips(),
+    cameras: listCameraTracks(),
+    environments: ENVIRONMENTS,
+  });
 });
 
 // SPA fallback

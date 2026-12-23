@@ -3,6 +3,13 @@
     meta: { captionStyles: [], ttsVoices: [], templates: [] },
     projects: [],
     activeData: null,
+    player: {
+      index: 0,
+      playing: false,
+      timerId: null,
+      tickId: null,
+      sceneStartMs: 0,
+    },
   };
 
   const $ = (id) => document.getElementById(id);
@@ -34,7 +41,6 @@
     return data;
   }
 
-  // Tabs
   function switchTab(tabName) {
     document.querySelectorAll('.tab').forEach((btn) => {
       const active = btn.dataset.tab === tabName;
@@ -44,6 +50,9 @@
     document.querySelectorAll('.panel').forEach((panel) => {
       panel.classList.toggle('active', panel.id === `tab-${tabName}`);
     });
+    if (tabName !== 'watch' && state.player.playing) {
+      pauseStory();
+    }
   }
 
   document.querySelectorAll('.tab').forEach((btn) => {
@@ -66,6 +75,336 @@
     }
   }
 
+  function fmtSec(sec) {
+    const total = Math.max(0, Math.round(sec));
+    const m = Math.floor(total / 60);
+    const s = total % 60;
+    return `${m}:${String(s).padStart(2, '0')}`;
+  }
+
+  function buildPreviewUrl(tplName, varsObj, duration, lang, loop = true) {
+    const safeVars = { ...(varsObj || {}) };
+    if (tplName === 'procedural_stage' && $('ram-safe-toggle')?.checked) {
+      safeVars.lowRam = '1';
+    }
+    const q = new URLSearchParams({
+      vars: JSON.stringify(safeVars),
+      duration: String(duration || 4),
+      lang: lang || 'en',
+      loop: loop ? '1' : '0',
+    });
+    return `/api/templates/${encodeURIComponent(tplName)}/preview?${q.toString()}`;
+  }
+
+  // -------------------------------------------------------------------------
+  // Full Cartoon Story Player
+  // -------------------------------------------------------------------------
+  function stopSpeech() {
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+  }
+
+  let audioCtx = null;
+  function getAudioCtx() {
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (Ctx) audioCtx = new Ctx();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    return audioCtx;
+  }
+
+  function playTone(freq, startOffset, duration, type = 'triangle', gainPeak = 0.14) {
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime + startOffset;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.exponentialRampToValueAtTime(gainPeak, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(g);
+    g.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.02);
+  }
+
+  function playSceneSfx(action) {
+    if (!$('story-voice-toggle').checked) return;
+    if (action === 'wolf_knock_1') {
+      [0.3, 0.65, 1.0].forEach((t) => playTone(125, t, 0.11, 'square', 0.16));
+    } else if (action === 'mama_leaves') {
+      [196, 174, 155, 146].forEach((f, i) => playTone(f, 0.4 + i * 0.25, 0.2, 'triangle', 0.1));
+    } else if (action === 'wolf_flour_mill') {
+      [330, 440, 587, 784].forEach((f, i) => playTone(f, 0.7 + i * 0.12, 0.28, 'sine', 0.09));
+    } else if (action === 'wolf_trick_enter') {
+      [220, 207, 196, 146].forEach((f, i) => playTone(f, 0.15 + i * 0.16, 0.25, 'sawtooth', 0.06));
+    } else if (action === 'mama_returns_rescue' || action === 'happy_finale') {
+      [523, 659, 784, 1046].forEach((f, i) => playTone(f, 0.35 + i * 0.14, 0.4, 'triangle', 0.11));
+    } else if (action === 'wolf_chased_away') {
+      [392, 440, 494, 587, 659].forEach((f, i) => playTone(f, 0.2 + i * 0.09, 0.14, 'square', 0.06));
+    } else if (action === 'doc_boom' || action === 'doc_tension') {
+      playTone(68, 0.05, 0.9, 'sine', 0.16);
+      playTone(102, 0.12, 0.7, 'triangle', 0.07);
+    } else if (action === 'ticker_drop') {
+      [260, 220, 185, 138].forEach((f, i) => playTone(f, 0.1 + i * 0.15, 0.26, 'sawtooth', 0.05));
+    } else if (action === 'doc_pulse') {
+      [196, 293, 392].forEach((f, i) => playTone(f, 0.1 + i * 0.2, 0.35, 'sine', 0.08));
+    } else if (action === 'rally_rise') {
+      [220, 277, 329, 440, 554].forEach((f, i) => playTone(f, 0.15 + i * 0.16, 0.45, 'triangle', 0.09));
+    } else {
+      playTone(440, 0.1, 0.22, 'sine', 0.06);
+    }
+  }
+
+  function pickEnglishVoice() {
+    if (!('speechSynthesis' in window)) return null;
+    const voices = window.speechSynthesis.getVoices() || [];
+    const enVoices = voices.filter((v) => /^en(-|_|$)/i.test(v.lang));
+    if (!enVoices.length) return null;
+    const preferred = [
+      /google us english/i,
+      /natural.*en/i,
+      /microsoft (guy|andrew|ryan|mark|david)/i,
+      /daniel/i,
+      /alex/i,
+      /samantha/i,
+    ];
+    for (const rx of preferred) {
+      const hit = enVoices.find((v) => rx.test(v.name));
+      if (hit) return hit;
+    }
+    return enVoices.find((v) => /en-us/i.test(v.lang)) || enVoices[0];
+  }
+
+  function speakNarration(text, lang, speaker = '') {
+    if (!$('story-voice-toggle').checked) return;
+    if (!('speechSynthesis' in window) || !text) return;
+    stopSpeech();
+    const utter = new SpeechSynthesisUtterance(text);
+    const isEn = lang !== 'ur';
+    utter.lang = isEn ? 'en-US' : 'ur-PK';
+    const sp = String(speaker || '').toLowerCase();
+    if (isEn) {
+      const chosen = pickEnglishVoice();
+      if (chosen) utter.voice = chosen;
+    }
+    if (sp.includes('bhed') || sp.includes('wolf')) {
+      utter.pitch = 0.62;
+      utter.rate = 0.88;
+    } else if (sp.includes('ammi') || sp.includes('mama')) {
+      utter.pitch = 1.18;
+      utter.rate = 0.96;
+    } else if (sp.includes('bach') || sp.includes('kid') || sp.includes('mina') || sp.includes('pip')) {
+      utter.pitch = 1.38;
+      utter.rate = 1.04;
+    } else if (state.activeData?.project?.type === 'documentary') {
+      utter.pitch = 0.94;
+      utter.rate = 0.96;
+    } else {
+      utter.pitch = 1.0;
+      utter.rate = 0.95;
+    }
+    window.speechSynthesis.speak(utter);
+  }
+
+  function clearPlayerTimers() {
+    if (state.player.timerId) {
+      clearTimeout(state.player.timerId);
+      state.player.timerId = null;
+    }
+    if (state.player.tickId) {
+      clearInterval(state.player.tickId);
+      state.player.tickId = null;
+    }
+  }
+
+  function updateStoryChrome() {
+    const p = state.activeData?.project;
+    if (!p || !p.scenes.length) {
+      $('story-time').textContent = 'No scenes';
+      $('story-progress-fill').style.width = '0%';
+      $('now-scene-meta').textContent = '';
+      $('now-scene-narration').textContent = '';
+      return;
+    }
+    const idx = Math.max(0, Math.min(p.scenes.length - 1, state.player.index));
+    const s = p.scenes[idx];
+    const totalDur = p.scenes.reduce((a, sc) => a + Number(sc.duration || 0), 0) || 1;
+    $('story-time').textContent = `Scene ${idx + 1} / ${p.scenes.length} · ${fmtSec(s.start)} / ${fmtSec(totalDur)}`;
+    $('now-scene-meta').textContent = `${s.id} · ${s.template} · ${s.duration.toFixed(1)}s`;
+    $('now-scene-narration').textContent = s.narration || s.variables?.bubble || s.variables?.text || '';
+
+    document.querySelectorAll('.strip-item').forEach((el, i) => {
+      el.classList.toggle('active', i === idx);
+    });
+    $('btn-story-play').textContent = state.player.playing ? 'Pause' : 'Play Story';
+  }
+
+  function loadStoryScene(index, autoplayNext = false) {
+    const p = state.activeData?.project;
+    if (!p || !p.scenes.length) return;
+    clearPlayerTimers();
+    stopSpeech();
+
+    const safeIdx = Math.max(0, Math.min(p.scenes.length - 1, index));
+    state.player.index = safeIdx;
+    const s = p.scenes[safeIdx];
+    const curtain = $('transition-curtain');
+    curtain.classList.add('show');
+
+    setTimeout(() => {
+      const url = buildPreviewUrl(s.template, s.variables, s.duration, p.lang, !autoplayNext);
+      $('story-player-frame').src = url;
+      setTimeout(() => curtain.classList.remove('show'), 110);
+    }, 150);
+
+    updateStoryChrome();
+
+    const totalDur = p.scenes.reduce((a, sc) => a + Number(sc.duration || 0), 0) || 1;
+    const basePct = (s.start / totalDur) * 100;
+    $('story-progress-fill').style.width = `${basePct.toFixed(1)}%`;
+
+    if (autoplayNext) {
+      state.player.playing = true;
+      state.player.sceneStartMs = Date.now();
+      updateStoryChrome();
+      playSceneSfx(s.variables?.action || '');
+      const spokenLine = p.type === 'documentary' ? (s.narration || s.variables?.headline || '') : (s.variables?.bubble || s.narration || '');
+      if (spokenLine) speakNarration(spokenLine, p.lang, s.variables?.speaker || '');
+
+      const durMs = Math.max(1500, Number(s.duration || 4) * 1000);
+      state.player.tickId = setInterval(() => {
+        const elapsed = (Date.now() - state.player.sceneStartMs) / 1000;
+        const clamped = Math.min(s.duration, elapsed);
+        const pct = ((s.start + clamped) / totalDur) * 100;
+        $('story-progress-fill').style.width = `${Math.min(100, pct).toFixed(1)}%`;
+      }, 120);
+
+      state.player.timerId = setTimeout(() => {
+        if (!state.player.playing) return;
+        if (safeIdx + 1 < p.scenes.length) {
+          loadStoryScene(safeIdx + 1, true);
+        } else {
+          state.player.playing = false;
+          clearPlayerTimers();
+          $('story-progress-fill').style.width = '100%';
+          updateStoryChrome();
+          setStatus('Story finished.');
+        }
+      }, durMs);
+    }
+  }
+
+  function playStory() {
+    const p = state.activeData?.project;
+    if (!p || !p.scenes.length) return;
+    if (state.player.playing) {
+      pauseStory();
+      return;
+    }
+    state.player.playing = true;
+    loadStoryScene(state.player.index, true);
+    setStatus(`Playing ${p.title}`);
+  }
+
+  function pauseStory() {
+    state.player.playing = false;
+    clearPlayerTimers();
+    stopSpeech();
+    const frame = $('story-player-frame');
+    if (frame.contentWindow) frame.contentWindow.postMessage({ cmd: 'pause' }, '*');
+    updateStoryChrome();
+  }
+
+  function renderSceneStrip() {
+    const strip = $('story-scene-strip');
+    strip.innerHTML = '';
+    const p = state.activeData?.project;
+    if (!p) return;
+
+    const hasJensenDoc = p.id === 'jensen-huang-11-day-comeback' || p.scenes.some((s) => String(s.variables?.image || '').includes('doc_'));
+    const hasWolf = p.id === 'wolf-and-seven-goats' || p.scenes.some((s) => String(s.variables?.image || '').includes('jt_'));
+    const hasMina = p.id === 'mina-and-the-lost-lantern' || p.scenes.some((s) => String(s.variables?.image || '').includes('cartoon_'));
+    if (hasJensenDoc) {
+      $('character-card').style.display = 'flex';
+      $('character-portrait').src = '/src/assets/images/doc_keynote_silhouette_1798030961230.jpg';
+      $('character-portrait').alt = 'Documentary silhouette on darkened stage';
+      $('character-title').textContent = 'Documentary Brief · Nov 12–23, 2026';
+      $('character-desc').textContent = '10-scene investigative mini-documentary covering Jensen Huang’s resignation, Colette Kress’s interim Q3 earnings ($115.8B), the 180K+ petition, and the unanimous 11-day return (+31.5% / +$954B). All numbers cited in sources.md.';
+    } else if (hasWolf) {
+      $('character-card').style.display = 'flex';
+      $('character-portrait').src = '/src/assets/images/jt_poster_wolf_goats_1798029727097.jpg';
+      $('character-portrait').alt = 'Ammi Bakri, baby goats, and sneaky Wolf';
+      $('character-title').textContent = 'Cast & Style';
+      $('character-desc').textContent = 'Articulated 2D rigs for Ammi Bakri, 7 Baby Goats, and the sneaky Wolf acting directly inside painted fairy-tale backgrounds with sound effects.';
+    } else if (hasMina) {
+      $('character-card').style.display = 'flex';
+      $('character-portrait').src = '/src/assets/images/cartoon_char_mina_pip_1798029363251.jpg';
+      $('character-portrait').alt = 'Mina and Pip cartoon characters';
+      $('character-title').textContent = 'Characters';
+      $('character-desc').textContent = 'Mina and her tiny fox cub Pip, rendered in cohesive 2D cel-shaded storybook style across every scene frame.';
+    } else {
+      $('character-card').style.display = 'none';
+    }
+
+    p.scenes.forEach((s, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'strip-item' + (idx === state.player.index ? ' active' : '');
+      const thumb = document.createElement('div');
+      thumb.className = 'strip-thumb';
+      if (s.variables?.image) {
+        thumb.style.backgroundImage = `url("${s.variables.image}")`;
+      } else {
+        thumb.textContent = s.template;
+      }
+      const meta = document.createElement('div');
+      meta.className = 'strip-meta';
+      const title = document.createElement('strong');
+      title.textContent = `${idx + 1}. ${s.template}`;
+      const sub = document.createElement('span');
+      sub.textContent = `${s.duration.toFixed(1)}s · ${s.variables?.mood || s.transition_out}`;
+      meta.appendChild(title);
+      meta.appendChild(sub);
+      btn.appendChild(thumb);
+      btn.appendChild(meta);
+      btn.addEventListener('click', () => {
+        const keepPlaying = state.player.playing;
+        loadStoryScene(idx, keepPlaying);
+      });
+      strip.appendChild(btn);
+    });
+  }
+
+  $('btn-header-play').addEventListener('click', () => {
+    switchTab('watch');
+    state.player.index = 0;
+    loadStoryScene(0, true);
+  });
+  $('btn-story-play').addEventListener('click', playStory);
+  $('btn-story-prev').addEventListener('click', () => {
+    const p = state.activeData?.project;
+    if (!p) return;
+    loadStoryScene(Math.max(0, state.player.index - 1), state.player.playing);
+  });
+  $('btn-story-next').addEventListener('click', () => {
+    const p = state.activeData?.project;
+    if (!p) return;
+    loadStoryScene(Math.min(p.scenes.length - 1, state.player.index + 1), state.player.playing);
+  });
+  $('btn-story-restart').addEventListener('click', () => loadStoryScene(0, true));
+  $('btn-watch-after-plan').addEventListener('click', () => {
+    switchTab('watch');
+    loadStoryScene(0, false);
+  });
+
+  // -------------------------------------------------------------------------
+  // Templates Gallery & Scene Inspector
+  // -------------------------------------------------------------------------
   function renderTemplateGallery() {
     const gallery = $('tpl-gallery');
     gallery.innerHTML = '';
@@ -90,25 +429,22 @@
   function loadTemplatePreview(tplName, varsObj, duration, lang) {
     if (!tplName) return;
     $('preview-title').textContent = `Live Preview: ${tplName}`;
-    const q = new URLSearchParams({
-      vars: JSON.stringify(varsObj || {}),
-      duration: String(duration || 4),
-      lang: lang || 'en',
-    });
-    $('scene-preview-frame').src = `/api/templates/${encodeURIComponent(tplName)}/preview?${q.toString()}`;
+    $('scene-preview-frame').src = buildPreviewUrl(tplName, varsObj, duration, lang, true);
   }
 
-  function renderActiveProject(data) {
+  function renderActiveProject(data, resetPlayer = false) {
     state.activeData = data;
     if (!data) {
       $('active-project-badge').textContent = 'No project open';
       $('script-box').value = '';
       $('plan-preview').textContent = '';
       $('tl-table').querySelector('tbody').innerHTML = '';
+      $('story-scene-strip').innerHTML = '';
       return;
     }
     const p = data.project;
-    $('active-project-badge').textContent = `${p.title} (${p.id}) · ${p.type} · ${p.lang}`;
+    const totalDur = p.scenes.reduce((a, sc) => a + Number(sc.duration || 0), 0);
+    $('active-project-badge').textContent = `${p.title} · ${p.type} · ${p.scenes.length} scenes · ${fmtSec(totalDur)}`;
     $('script-box').value = data.scriptText || '';
     $('plan-preview').textContent = data.planTable || '';
     $('voice-mode').value = p.voice.mode;
@@ -145,6 +481,13 @@
       });
       tbody.appendChild(tr);
     }
+
+    if (resetPlayer) {
+      pauseStory();
+      state.player.index = 0;
+    }
+    renderSceneStrip();
+    loadStoryScene(Math.min(state.player.index, Math.max(0, p.scenes.length - 1)), false);
   }
 
   function onSelectScene(sceneId) {
@@ -175,9 +518,9 @@
   async function openProject(id) {
     if (!id) return;
     const data = await api(`/api/projects/${encodeURIComponent(id)}`);
-    renderActiveProject(data);
+    renderActiveProject(data, true);
     $('proj-select').value = data.project.id;
-    setStatus(`Opened ${data.project.id}`);
+    setStatus(`Opened ${data.project.title}`);
   }
 
   // Event bindings
@@ -198,7 +541,7 @@
         body: JSON.stringify({ name, type: $('new-type').value, lang: $('new-lang').value }),
       });
       await refreshProjectList(data.project.id);
-      renderActiveProject(data);
+      renderActiveProject(data, true);
       $('new-name').value = '';
       setStatus(`Created ${data.project.id}`);
     } catch (err) {
@@ -212,7 +555,7 @@
       if (!id) return setStatus('Select a project first.', true);
       const data = await api(`/api/projects/${encodeURIComponent(id)}/duplicate`, { method: 'POST' });
       await refreshProjectList(data.project.id);
-      renderActiveProject(data);
+      renderActiveProject(data, true);
       setStatus(`Duplicated to ${data.project.id}`);
     } catch (err) {
       setStatus(err.message, true);
@@ -227,7 +570,7 @@
       $('confirm-del').checked = false;
       const next = await refreshProjectList();
       if (next) await openProject(next);
-      else renderActiveProject(null);
+      else renderActiveProject(null, true);
       setStatus(`Deleted ${id}`);
     } catch (err) {
       setStatus(err.message, true);
@@ -242,7 +585,7 @@
         method: 'POST',
         body: JSON.stringify({ scriptText: $('script-box').value }),
       });
-      renderActiveProject(data);
+      renderActiveProject(data, true);
       setStatus('Script validated and scene plan updated.');
     } catch (err) {
       setStatus(err.message, true);
@@ -257,7 +600,7 @@
         method: 'POST',
         body: JSON.stringify({ mode: $('voice-mode').value, tts_voice: $('tts-voice').value }),
       });
-      renderActiveProject(data);
+      renderActiveProject(data, false);
       setStatus(`Saved voice settings (${$('voice-mode').value}).`);
     } catch (err) {
       setStatus(err.message, true);
@@ -276,7 +619,7 @@
         method: 'PUT',
         body: JSON.stringify({ variables: vars }),
       });
-      renderActiveProject(data);
+      renderActiveProject(data, false);
       setStatus(`Updated scene ${sid}.`);
     } catch (err) {
       setStatus(err.message, true);
@@ -320,7 +663,7 @@
           locked: $('tl-lock').checked,
         }),
       });
-      renderActiveProject(data);
+      renderActiveProject(data, false);
       setStatus(`Updated timing for ${sid}.`);
     } catch (err) {
       setStatus(err.message, true);
@@ -336,7 +679,7 @@
         method: 'POST',
         body: JSON.stringify({ direction }),
       });
-      renderActiveProject(data);
+      renderActiveProject(data, false);
       $('tl-scene-select').value = sid;
       setStatus(`Moved ${sid}.`);
     } catch (err) {
@@ -354,7 +697,7 @@
       const data = await api(`/api/projects/${encodeURIComponent(p.id)}/timeline/${encodeURIComponent(sid)}`, {
         method: 'DELETE',
       });
-      renderActiveProject(data);
+      renderActiveProject(data, true);
       setStatus(`Deleted scene ${sid}.`);
     } catch (err) {
       setStatus(err.message, true);
@@ -369,7 +712,7 @@
         method: 'POST',
         body: JSON.stringify({ caption_style: $('cap-style').value, caption_mode: $('cap-mode').value }),
       });
-      renderActiveProject(data);
+      renderActiveProject(data, false);
       setStatus('Saved caption settings.');
     } catch (err) {
       setStatus(err.message, true);
@@ -405,7 +748,7 @@
           ambient: $('ambient-input').value,
         }),
       });
-      renderActiveProject(data);
+      renderActiveProject(data, false);
       setStatus('Saved audio settings.');
     } catch (err) {
       setStatus(err.message, true);
@@ -449,6 +792,18 @@
     }
   }
   $('btn-run-doctor').addEventListener('click', runDoctor);
+
+  // Public bridge for offline Procedural Engine UI (studioEngine.js)
+  window.StudioBridge = {
+    switchTab,
+    setStatus,
+    refreshProjectList,
+    openProject,
+    renderActiveProject,
+    getActiveProject: () => state.activeData?.project || null,
+    isRamSafe: () => Boolean($('ram-safe-toggle')?.checked),
+    getExportQuality: () => $('exp-quality')?.value || 'draft',
+  };
 
   // Boot
   (async function init() {

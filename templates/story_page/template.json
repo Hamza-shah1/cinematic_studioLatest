@@ -6,6 +6,8 @@
   "default_transition": "crossfade",
   "variables": [
     {"id": "background", "type": "string", "required": false, "default": "#fef3c7"},
-    {"id": "text", "type": "string", "required": true, "default": "Once upon a sunny morning...", "max_length": 180}
+    {"id": "image", "type": "string", "required": false, "default": ""},
+    {"id": "title", "type": "string", "required": false, "default": ""},
+    {"id": "text", "type": "string", "required": true, "default": "Once upon a time...", "max_length": 220}
   ]
 }

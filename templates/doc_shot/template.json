@@ -1,0 +1,17 @@
+{
+  "name": "doc_shot",
+  "types": ["documentary", "all"],
+  "min_duration": 3.0,
+  "max_duration": 18.0,
+  "default_transition": "crossfade",
+  "variables": [
+    { "id": "image", "type": "string", "required": true, "default": "" },
+    { "id": "date", "type": "string", "required": false, "default": "" },
+    { "id": "kicker", "type": "string", "required": false, "default": "" },
+    { "id": "headline", "type": "string", "required": false, "default": "" },
+    { "id": "caption", "type": "string", "required": false, "default": "" },
+    { "id": "mood", "type": "string", "required": false, "default": "storm" },
+    { "id": "camera", "type": "string", "required": false, "default": "push-in" },
+    { "id": "action", "type": "string", "required": false, "default": "" }
+  ]
+}

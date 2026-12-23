@@ -2,10 +2,14 @@
   "name": "bar_chart",
   "types": ["documentary"],
   "min_duration": 3.0,
-  "max_duration": 12.0,
-  "default_transition": "cut",
+  "max_duration": 14.0,
+  "default_transition": "crossfade",
   "variables": [
-    {"id": "labels", "type": "string", "required": true, "default": "A|B|C|D", "max_length": 120},
+    {"id": "title", "type": "string", "required": false, "default": "", "max_length": 90},
+    {"id": "subtitle", "type": "string", "required": false, "default": "", "max_length": 140},
+    {"id": "image", "type": "string", "required": false, "default": ""},
+    {"id": "colors", "type": "string", "required": false, "default": "", "max_length": 80},
+    {"id": "labels", "type": "string", "required": true, "default": "A|B|C|D", "max_length": 160},
     {"id": "values", "type": "string", "required": true, "default": "35|70|55|90", "max_length": 80},
     {"id": "unit", "type": "string", "required": false, "default": "%", "max_length": 15}
   ]

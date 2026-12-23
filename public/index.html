@@ -4,47 +4,220 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Cinematic Video Studio</title>
-  <meta name="description" content="Cinematic Video Studio web workspace with script planning, timeline editing, caption export, and live HyperFrames HTML/GSAP template previews." />
+  <meta name="description" content="Cinematic Video Studio web workspace with cartoon story playback, script planning, timeline editing, caption export, and live HTML/GSAP template previews." />
   <meta property="og:title" content="Cinematic Video Studio" />
-  <meta property="og:description" content="Script planning, timeline editing, caption export, and live HTML/GSAP motion template previews." />
+  <meta property="og:description" content="Watch illustrated cartoon stories, edit scenes, export captions, and preview animated HTML/GSAP templates." />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">
-      <h1>Cinematic Video Studio</h1>
-      <span class="subtitle" id="active-project-badge">No project open</span>
-    </div>
-    <div class="status-msg" id="global-status" role="status" aria-live="polite"></div>
+    <a class="brand-title" href="/">Cinematic Video Studio</a>
+    <nav class="tabs" role="tablist" aria-label="Studio Sections">
+      <button class="tab active" data-tab="watch" role="tab" aria-selected="true">Watch Story</button>
+      <button class="tab" data-tab="vault" role="tab" aria-selected="false">Vault</button>
+      <button class="tab" data-tab="director" role="tab" aria-selected="false">Auto-Director</button>
+      <button class="tab" data-tab="scenes" role="tab" aria-selected="false">Scenes</button>
+      <button class="tab" data-tab="script" role="tab" aria-selected="false">Script</button>
+      <button class="tab" data-tab="timeline" role="tab" aria-selected="false">Timeline</button>
+      <button class="tab" data-tab="projects" role="tab" aria-selected="false">Projects</button>
+      <button class="tab" data-tab="voice" role="tab" aria-selected="false">Voice</button>
+      <button class="tab" data-tab="captions" role="tab" aria-selected="false">Captions</button>
+      <button class="tab" data-tab="audio" role="tab" aria-selected="false">Audio</button>
+      <button class="tab" data-tab="export" role="tab" aria-selected="false">Export</button>
+      <button class="tab" data-tab="settings" role="tab" aria-selected="false">Settings</button>
+    </nav>
+    <button id="btn-header-play" class="primary">Play Full Story</button>
   </header>
 
-  <nav class="tabs" role="tablist" aria-label="Studio Sections">
-    <button class="tab active" data-tab="projects" role="tab" aria-selected="true">Projects</button>
-    <button class="tab" data-tab="script" role="tab" aria-selected="false">Script</button>
-    <button class="tab" data-tab="voice" role="tab" aria-selected="false">Voice</button>
-    <button class="tab" data-tab="scenes" role="tab" aria-selected="false">Scenes</button>
-    <button class="tab" data-tab="timeline" role="tab" aria-selected="false">Timeline</button>
-    <button class="tab" data-tab="captions" role="tab" aria-selected="false">Captions</button>
-    <button class="tab" data-tab="audio" role="tab" aria-selected="false">Audio</button>
-    <button class="tab" data-tab="export" role="tab" aria-selected="false">Export</button>
-    <button class="tab" data-tab="settings" role="tab" aria-selected="false">Settings</button>
-  </nav>
-
   <main class="container">
+    <div class="subbar">
+      <div class="meta-line" id="active-project-badge">Loading project…</div>
+      <div class="subbar-right">
+        <label class="inline-check ram-toggle" title="Low-RAM Preview Mode: 640x360 @ 15fps, pooled particles reduced, 1 concurrent export chunk">
+          <input id="ram-safe-toggle" type="checkbox" />
+          RAM Safe Mode
+        </label>
+        <div class="status-msg" id="global-status" role="status" aria-live="polite"></div>
+      </div>
+    </div>
+
+    <!-- 0. Watch Story (Full Cartoon Cinema Player) -->
+    <section class="panel active" id="tab-watch">
+      <div class="watch-layout">
+        <div class="cinema-col">
+          <div class="cinema-stage" id="cinema-stage">
+            <iframe id="story-player-frame" title="Full Cartoon Story Player"></iframe>
+            <div class="transition-curtain" id="transition-curtain"></div>
+          </div>
+
+          <div class="player-bar">
+            <div class="player-controls">
+              <button id="btn-story-prev" aria-label="Previous Scene">Prev</button>
+              <button id="btn-story-play" class="primary">Play Story</button>
+              <button id="btn-story-next" aria-label="Next Scene">Next</button>
+              <button id="btn-story-restart">Restart</button>
+              <label class="inline-check voice-toggle">
+                <input id="story-voice-toggle" type="checkbox" checked />
+                Voice narration
+              </label>
+            </div>
+            <div class="player-time" id="story-time">Scene 1 / 1 · 0:00</div>
+          </div>
+
+          <div class="progress-track" aria-label="Story playback progress">
+            <div class="progress-fill" id="story-progress-fill"></div>
+          </div>
+
+          <div class="scene-strip" id="story-scene-strip"></div>
+        </div>
+
+        <aside class="story-sidebar">
+          <div class="card character-card" id="character-card">
+            <div class="char-portrait-wrap">
+              <img id="character-portrait" src="/src/assets/images/jt_poster_wolf_goats_1798029727097.jpg" alt="Bhediya aur Bakri ke Saat Bache characters" referrerPolicy="no-referrer" />
+            </div>
+            <h3 id="character-title">Characters</h3>
+            <p class="char-desc" id="character-desc">Ammi Bakri, 7 animated Baby Goats, and the sneaky Wolf acting directly inside painted fairy-tale backgrounds with sound effects.</p>
+          </div>
+
+          <div class="card">
+            <h3>Active Scene</h3>
+            <p class="now-meta" id="now-scene-meta"></p>
+            <p class="now-narration" id="now-scene-narration"></p>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- 0b. Procedural Character Vault -->
+    <section class="panel" id="tab-vault">
+      <div class="card">
+        <div class="vault-toolbar">
+          <label>Search Characters
+            <input id="vault-search" type="text" placeholder="Search name, role, prop, tag…" />
+          </label>
+          <label>Style Preset
+            <select id="vault-style">
+              <option value="all">All Styles</option>
+              <option value="cartoon">Cartoon</option>
+              <option value="horror">Horror</option>
+              <option value="documentary">Documentary</option>
+            </select>
+          </label>
+          <label>Batch Size
+            <select id="vault-batch-size">
+              <option value="500">500</option>
+              <option value="600" selected>600</option>
+              <option value="2000">2,000</option>
+              <option value="5000">5,000</option>
+              <option value="10000">10,000</option>
+            </select>
+          </label>
+          <div class="row-actions bottom-align-btns">
+            <button id="btn-vault-gen" class="primary">Generate Batch</button>
+          </div>
+        </div>
+        <p class="muted vault-stats" id="vault-stats">Loading offline procedural character vault…</p>
+      </div>
+
+      <div class="vault-layout">
+        <div class="stack">
+          <div class="vault-grid" id="vault-grid"></div>
+          <div class="row-actions">
+            <button id="btn-vault-prev">Prev Page</button>
+            <span class="muted" id="vault-page-info">Page 1</span>
+            <button id="btn-vault-next">Next Page</button>
+          </div>
+        </div>
+
+        <aside class="card vault-inspector">
+          <h3 id="vi-name">Select a character</h3>
+          <div class="vi-canvas-wrap">
+            <canvas id="vi-canvas" width="320" height="240"></canvas>
+          </div>
+          <div class="grid-2">
+            <label>Base Motion
+              <select id="vi-motion"></select>
+            </label>
+            <label>Overlay Blend
+              <select id="vi-overlay"></select>
+            </label>
+          </div>
+          <label>Blend Intensity (<span id="vi-blend-lbl">0.35</span>)
+            <input id="vi-blend" type="range" min="0" max="1" step="0.05" value="0.35" />
+          </label>
+          <div class="row-actions">
+            <button id="btn-vi-copy">Copy Blueprint JSON</button>
+          </div>
+          <pre id="vi-json" class="code-box vi-json"></pre>
+        </aside>
+      </div>
+    </section>
+
+    <!-- 0c. Story-to-Timeline Auto-Director -->
+    <section class="panel" id="tab-director">
+      <div class="card">
+        <div class="grid-3">
+          <label>Project Title
+            <input id="dir-title" type="text" value="Monsoon Umbrella Adventure" />
+          </label>
+          <label>Style Preset
+            <select id="dir-style">
+              <option value="cartoon">Cartoon (AutoDraw / Toon / Coco Proportions)</option>
+              <option value="horror">Horror (Fog / Shake / Tension)</option>
+              <option value="documentary">Documentary (Editorial / Callouts)</option>
+            </select>
+          </label>
+          <label>Language
+            <select id="dir-lang">
+              <option value="en">en</option>
+              <option value="ur">ur</option>
+            </select>
+          </label>
+        </div>
+        <div class="row-actions" style="margin-top:12px;">
+          <span class="muted">Starter Scripts:</span>
+          <button type="button" id="btn-dir-tpl-cartoon">Cartoon Moral</button>
+          <button type="button" id="btn-dir-tpl-horror">Horror Night</button>
+          <button type="button" id="btn-dir-tpl-doc">Documentary Comeback</button>
+        </div>
+      </div>
+
+      <label>Plain Script Lines (auto-assigns characters, motions, environments, particles &amp; cameras)
+        <textarea id="dir-script" rows="10" spellcheck="false">Chunnu: Heavy rain poured outside the school veranda and everyone felt scared.
+Sadhu: Take this magical red umbrella, Chunnu, it will protect every friend.
+Gappu: Suddenly thunder shook the sky and the bully ran toward the gate!
+Chunnu: Look! The glowing umbrella kept the entire village dry and happy.</textarea>
+      </label>
+
+      <div class="row-actions">
+        <button id="btn-auto-direct" class="primary">Auto-Direct Script</button>
+      </div>
+
+      <div class="grid-2">
+        <label>Generated Scene JSON Blueprints
+          <pre id="dir-json-out" class="code-box"></pre>
+        </label>
+        <label>Assigned Cast &amp; Directing Summary
+          <pre id="dir-cast-out" class="code-box"></pre>
+        </label>
+      </div>
+    </section>
+
     <!-- 1. Projects -->
-    <section class="panel active" id="tab-projects">
+    <section class="panel" id="tab-projects">
       <div class="grid-4">
         <label>Recent Projects
           <select id="proj-select"></select>
         </label>
         <label>New Project Name
-          <input id="new-name" type="text" placeholder="indus-valley" />
+          <input id="new-name" type="text" placeholder="chotu-and-the-star" />
         </label>
         <label>Type
           <select id="new-type">
+            <option value="kids">kids</option>
             <option value="documentary">documentary</option>
             <option value="horror">horror</option>
-            <option value="kids">kids</option>
           </select>
         </label>
         <label>Language
@@ -70,10 +243,11 @@
     <!-- 2. Script -->
     <section class="panel" id="tab-script">
       <label>script.txt
-        <textarea id="script-box" rows="12" spellcheck="false"></textarea>
+        <textarea id="script-box" rows="16" spellcheck="false"></textarea>
       </label>
       <div class="row-actions">
         <button id="btn-validate" class="primary">Validate &amp; Plan</button>
+        <button id="btn-watch-after-plan">Open Story Player</button>
       </div>
       <label>Scene Plan Table
         <pre id="plan-preview" class="code-box"></pre>
@@ -98,7 +272,7 @@
       <div class="row-actions">
         <button id="btn-save-voice" class="primary">Save Voice Config</button>
       </div>
-      <p class="muted">Audio synthesis with Piper TTS requires the local desktop Python runtime. Selections are saved to the project plan.</p>
+      <p class="muted">Live browser preview uses Web Speech narration when enabled in the Watch Story player. Offline Piper TTS synthesis requires the local Python runtime.</p>
     </section>
 
     <!-- 4. Scenes -->
@@ -109,7 +283,7 @@
             <select id="scene-select"></select>
           </label>
           <label>Scene Variables (JSON)
-            <textarea id="scene-vars" rows="8" spellcheck="false"></textarea>
+            <textarea id="scene-vars" rows="10" spellcheck="false"></textarea>
           </label>
           <div class="row-actions">
             <button id="btn-save-scene" class="primary">Save Scene Edits</button>
@@ -202,7 +376,7 @@
     <section class="panel" id="tab-audio">
       <div class="grid-3">
         <label>Music Track / Mood (calm_01, dark_01, playful_01)
-          <input id="music-input" type="text" value="calm_01" />
+          <input id="music-input" type="text" value="playful_01" />
         </label>
         <label>Music Volume (<span id="music-vol-lbl">0.35</span>)
           <input id="music-vol" type="range" min="0" max="1" step="0.05" value="0.35" />
@@ -229,10 +403,17 @@
       </div>
       <div class="row-actions">
         <button id="btn-render" class="primary">Run Preflight &amp; Export Check</button>
+        <button id="btn-queue-chunked">Queue RAM-Safe Chunked Export</button>
+        <button id="btn-dl-bundle">Download Offline Bundle JSON</button>
       </div>
-      <label>Export &amp; QA Report
-        <pre id="exp-log" class="code-box"></pre>
-      </label>
+      <div class="grid-2">
+        <label>Export &amp; QA Report
+          <pre id="exp-log" class="code-box"></pre>
+        </label>
+        <label>Chunked Export Queue (8GB RAM Safe)
+          <pre id="exp-queue-log" class="code-box">No queued chunk jobs yet.</pre>
+        </label>
+      </div>
     </section>
 
     <!-- 9. Settings -->
@@ -250,5 +431,6 @@
   </main>
 
   <script src="/app.js"></script>
+  <script type="module" src="/studioEngine.js"></script>
 </body>
 </html>

@@ -1,38 +1,79 @@
 <!DOCTYPE html>
-<html lang="en" data-composition-variables='[{"id":"labels","type":"string","default":"A|B|C|D"},{"id":"values","type":"string","default":"35|70|55|90"},{"id":"unit","type":"string","default":"%"}]'>
+<html lang="en" data-composition-variables='[{"id":"title","type":"string","default":""},{"id":"subtitle","type":"string","default":""},{"id":"image","type":"string","default":""},{"id":"colors","type":"string","default":""},{"id":"labels","type":"string","default":"A|B|C|D"},{"id":"values","type":"string","default":"35|70|55|90"},{"id":"unit","type":"string","default":"%"}]'>
 <head><meta charset="UTF-8"/><style>
+@font-face{font-family:'InterLocal';src:url('fonts/Inter-Regular.ttf') format('truetype');font-display:swap;}
 *{box-sizing:border-box;margin:0;padding:0;}
-body{width:100vw;height:100vh;overflow:hidden;background:#0b1120;color:#f8fafc;font-family:system-ui,sans-serif;}
-.stage{width:100%;height:100%;display:flex;align-items:flex-end;justify-content:space-around;padding:10% 10% 14%;}
-.col{display:flex;flex-direction:column;align-items:center;width:16%;height:100%;justify-content:flex-end;}
-.val{font-size:22px;font-weight:700;color:#38bdf8;margin-bottom:8px;}
-.bar{width:100%;background:linear-gradient(180deg,#38bdf8,#0284c7);border-radius:10px 10px 0 0;transform-origin:bottom center;}
-.lbl{margin-top:12px;font-size:20px;color:#cbd5e1;text-align:center;}
+body{width:100vw;height:100vh;overflow:hidden;background:#060a12;color:#f8fafc;font-family:'InterLocal',system-ui,sans-serif;}
+.stage{position:relative;width:100%;height:100%;display:flex;flex-direction:column;padding:7% 8% 8%;overflow:hidden;}
+.bg{position:absolute;inset:-4%;background-size:cover;background-position:center;filter:blur(6px) brightness(0.28) saturate(1.1);display:none;}
+.bg.active{display:block;}
+.vignette{position:absolute;inset:0;background:radial-gradient(ellipse at center,rgba(6,10,18,0.25),rgba(4,7,14,0.88));pointer-events:none;}
+.head{position:relative;z-index:2;margin-bottom:24px;}
+.head h2{font-size:clamp(28px,3.6vw,46px);font-weight:900;letter-spacing:-0.02em;color:#ffffff;}
+.head p{margin-top:6px;font-size:clamp(15px,1.8vw,21px);color:#94a3b8;}
+.chart{position:relative;z-index:2;flex:1;display:flex;align-items:flex-end;justify-content:space-around;gap:28px;border-bottom:2px solid rgba(148,163,184,0.3);padding:18px 24px 0;}
+.grid{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(180deg,transparent 0,transparent calc(25% - 1px),rgba(148,163,184,0.12) 25%);}
+.col{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;width:20%;height:100%;justify-content:flex-end;}
+.val{font-size:clamp(22px,2.5vw,34px);font-weight:900;color:#f8fafc;margin-bottom:10px;text-shadow:0 3px 14px rgba(0,0,0,0.8);font-variant-numeric:tabular-nums;}
+.bar{width:100%;max-width:160px;background:linear-gradient(180deg,#38bdf8,#0284c7);border-radius:10px 10px 0 0;transform-origin:bottom center;box-shadow:0 12px 30px rgba(0,0,0,0.45);}
+.lbl-row{position:relative;z-index:2;display:flex;justify-content:space-around;gap:28px;padding:14px 24px 0;}
+.lbl{width:20%;font-size:clamp(14px,1.6vw,20px);color:#cbd5e1;text-align:center;font-weight:600;line-height:1.25;}
 </style></head>
 <body>
-<div class="stage" id="st" data-composition-id="bar_chart" data-start="0" data-duration="4" data-width="1280" data-height="720"></div>
+<div class="stage" id="st" data-composition-id="bar_chart" data-start="0" data-duration="5" data-width="1280" data-height="720">
+  <div class="bg" id="bg"></div>
+  <div class="vignette"></div>
+  <div class="head" id="head"><h2 id="ttl"></h2><p id="sub"></p></div>
+  <div class="chart" id="chart"><div class="grid"></div></div>
+  <div class="lbl-row" id="lblRow"></div>
+</div>
 <script src="vendor/gsap.min.js"></script>
 <script>
 (function(){
   const root=document.getElementById('st');
+  const dur=parseFloat(root.dataset.duration||'5');
   const vars=(window.__hyperframes&&window.__hyperframes.getVariables())||{};
+  if(vars.image){const bg=document.getElementById('bg');bg.style.backgroundImage=`url("${vars.image}")`;bg.classList.add('active');}
+  if(vars.title||vars.subtitle){
+    document.getElementById('ttl').textContent=vars.title||'';
+    document.getElementById('sub').textContent=vars.subtitle||'';
+  } else {
+    document.getElementById('head').style.display='none';
+  }
+  const palette={
+    emerald:'linear-gradient(180deg,#34d399,#047857)',
+    crimson:'linear-gradient(180deg,#f87171,#991b1b)',
+    amber:'linear-gradient(180deg,#fbbf24,#b45309)',
+    cyan:'linear-gradient(180deg,#38bdf8,#0284c7)',
+    slate:'linear-gradient(180deg,#94a3b8,#475569)'
+  };
   const labels=(vars.labels||'A|B|C|D').split('|');
   const vals=(vars.values||'35|70|55|90').split('|').map(Number);
-  const unit=vars.unit||'%';
-  const maxV=Math.max(1,...vals);
+  const cols=(vars.colors||'').split('|');
+  const unit=vars.unit ?? '%';
+  const maxV=Math.max(1,...vals.map(v=>Math.abs(v)||0));
+  const chart=document.getElementById('chart');
+  const lblRow=document.getElementById('lblRow');
   const bars=[];
   labels.forEach((lb,i)=>{
     const v=vals[i]||0;
     const col=document.createElement('div');col.className='col';
-    const vEl=document.createElement('div');vEl.className='val';vEl.textContent=v+unit;
-    const b=document.createElement('div');b.className='bar';b.style.height=Math.max(12,(v/maxV)*72)+'%';
+    const vEl=document.createElement('div');vEl.className='val';
+    vEl.textContent=(unit==='T'||unit==='B'||unit==='%')?(`${v}${unit}`):(`${unit}${v}`);
+    const b=document.createElement('div');b.className='bar';
+    b.style.height=Math.max(10,(Math.abs(v)/maxV)*82)+'%';
+    const cKey=(cols[i]||'').trim().toLowerCase();
+    if(palette[cKey]) b.style.background=palette[cKey];
     const l=document.createElement('div');l.className='lbl';l.textContent=lb;
-    col.appendChild(vEl);col.appendChild(b);col.appendChild(l);root.appendChild(col);bars.push([b,vEl]);
+    col.appendChild(vEl);col.appendChild(b);chart.appendChild(col);lblRow.appendChild(l);
+    bars.push([b,vEl]);
   });
   const tl=gsap.timeline({paused:true});
+  if(vars.image) tl.fromTo('#bg',{scale:1.0},{scale:1.08,duration:dur,ease:'sine.inOut'},0);
+  tl.fromTo('#head',{y:-16,opacity:0},{y:0,opacity:1,duration:0.55,ease:'power3.out'},0.05);
   bars.forEach(([b,v],i)=>{
-    tl.fromTo(b,{scaleY:0},{scaleY:1,duration:0.65,ease:'power3.out'},0.1+i*0.14);
-    tl.fromTo(v,{opacity:0,y:10},{opacity:1,y:0,duration:0.4,ease:'power2.out'},0.35+i*0.14);
+    tl.fromTo(b,{scaleY:0},{scaleY:1,duration:0.75,ease:'power3.out'},0.18+i*0.18);
+    tl.fromTo(v,{opacity:0,y:10},{opacity:1,y:0,duration:0.45,ease:'power2.out'},0.45+i*0.18);
   });
   window.__timelines=window.__timelines||{};window.__timelines[root.dataset.compositionId]=tl;
 })();

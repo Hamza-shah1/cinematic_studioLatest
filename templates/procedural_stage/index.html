@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en" data-composition-variables='[{"id":"env","type":"string","default":"village_sunny"},{"id":"style","type":"string","default":"cartoon"},{"id":"mood","type":"string","default":"story_calm"},{"id":"camera","type":"string","default":"slow_pan"},{"id":"particle","type":"string","default":"dust"},{"id":"motion","type":"string","default":"talk_gesture"},{"id":"overlay","type":"string","default":"idle"},{"id":"blend","type":"number","default":0.35},{"id":"actor","type":"string","default":"char_car_0001"},{"id":"actor2","type":"string","default":""},{"id":"speaker","type":"string","default":""},{"id":"label","type":"string","default":""},{"id":"headline","type":"string","default":""},{"id":"lowRam","type":"string","default":"0"}]'>
+<head>
+<meta charset="UTF-8" />
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+body{width:100vw;height:100vh;overflow:hidden;background:#05080f;font-family:system-ui,-apple-system,sans-serif;}
+#stage{position:relative;width:100%;height:100%;overflow:hidden;}
+canvas{width:100%;height:100%;display:block;}
+.hud-top{position:absolute;top:16px;left:22px;z-index:3;display:flex;gap:10px;align-items:center;}
+.chip{background:rgba(5,10,20,0.72);border:1px solid rgba(255,255,255,0.16);color:#f8fafc;padding:5px 12px;border-radius:6px;font-size:12px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;}
+.hud-sub{position:absolute;left:24px;right:24px;bottom:20px;z-index:3;display:flex;justify-content:center;}
+.caption{background:rgba(5,10,20,0.8);border:1px solid rgba(255,255,255,0.14);border-left:4px solid #fbbf24;color:#f8fafc;padding:12px 20px;border-radius:8px;max-width:86%;font-size:clamp(16px,2.1vw,22px);font-weight:600;text-align:center;line-height:1.35;}
+.style-horror .caption{border-left-color:#ef4444;}
+.style-documentary .caption{border-left-color:#10b981;}
+</style>
+</head>
+<body>
+<div id="stage" data-composition-id="procedural_stage" data-start="0" data-duration="6" data-width="1280" data-height="720">
+  <canvas id="cv"></canvas>
+  <div class="hud-top">
+    <span class="chip" id="chipStyle"></span>
+    <span class="chip" id="chipMeta"></span>
+  </div>
+  <div class="hud-sub"><div class="caption" id="cap"></div></div>
+</div>
+<script src="vendor/gsap.min.js"></script>
+<script type="module">
+import { drawProceduralCharacter } from '/rigRenderer.js';
+
+const stage = document.getElementById('stage');
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const vars = (window.__hyperframes && window.__hyperframes.getVariables()) || {};
+const dur = Math.max(2, parseFloat(stage.dataset.duration || '6'));
+const lowRam = String(vars.lowRam || '0') === '1';
+const dpr = lowRam ? 1 : Math.min(1.5, window.devicePixelRatio || 1);
+const W = lowRam ? 640 : 1280;
+const H = lowRam ? 360 : 720;
+cv.width = Math.round(W * dpr);
+cv.height = Math.round(H * dpr);
+ctx.scale(dpr, dpr);
+
+const style = vars.style || 'cartoon';
+stage.classList.add('style-' + style);
+document.getElementById('chipStyle').textContent = style;
+document.getElementById('chipMeta').textContent = (vars.label || vars.env || '').replace(/_/g, ' ');
+const capEl = document.getElementById('cap');
+if (vars.headline) {
+  capEl.textContent = vars.speaker ? `${vars.speaker}: ${vars.headline}` : vars.headline;
+} else {
+  capEl.style.display = 'none';
+}
+
+const ENV_COLORS = {
+  village_sunny: { skyTop: '#38bdf8', skyBot: '#fef3c7', hill: '#4ade80', mid: '#16a34a', ground: '#b45309', accent: '#f97316' },
+  jungle_clearing: { skyTop: '#0284c7', skyBot: '#bbf7d0', hill: '#15803d', mid: '#166534', ground: '#365314', accent: '#facc15' },
+  school_yard: { skyTop: '#60a5fa', skyBot: '#dbeafe', hill: '#65a30d', mid: '#b45309', ground: '#92400e', accent: '#ef4444' },
+  river_bridge: { skyTop: '#0f172a', skyBot: '#1d4ed8', hill: '#0f766e', mid: '#115e59', ground: '#1e3a8a', accent: '#fde047' },
+  foggy_forest: { skyTop: '#020617', skyBot: '#1e293b', hill: '#0f172a', mid: '#090d16', ground: '#070a10', accent: '#dc2626' },
+  abandoned_hallway: { skyTop: '#05070c', skyBot: '#1c1917', hill: '#18181b', mid: '#27272a', ground: '#0f0f12', accent: '#f43f5e' },
+  storm_graveyard: { skyTop: '#030712', skyBot: '#1f2937', hill: '#111827', mid: '#0b0f17', ground: '#090c12', accent: '#38bdf8' },
+  dim_attic: { skyTop: '#0c0a09', skyBot: '#292524', hill: '#1c1917', mid: '#171412', ground: '#0c0a09', accent: '#eab308' },
+  hq_dusk: { skyTop: '#050b16', skyBot: '#1e3a5f', hill: '#0f172a', mid: '#1e293b', ground: '#090d16', accent: '#10b981' },
+  newsroom_desk: { skyTop: '#04070d', skyBot: '#111827', hill: '#0f172a', mid: '#1e293b', ground: '#090d16', accent: '#38bdf8' },
+  trading_floor: { skyTop: '#160609', skyBot: '#450a0a', hill: '#1f0b0e', mid: '#0f172a', ground: '#09090b', accent: '#ef4444' },
+  archive_map: { skyTop: '#05080f', skyBot: '#0f2537', hill: '#0c1a28', mid: '#16293d', ground: '#09111c', accent: '#fbbf24' },
+};
+const env = ENV_COLORS[vars.env] || ENV_COLORS.village_sunny;
+
+// Pooled particles (zero GC allocations per frame)
+const pCount = lowRam ? 18 : 64;
+const pPool = Array.from({ length: pCount }, (_, i) => ({
+  x: ((i * 197.3) % W),
+  y: ((i * 113.7) % H),
+  s: 0.6 + ((i * 29) % 10) / 10,
+  vx: vars.particle === 'rain' ? -90 : (i % 2 ? 12 : -12),
+  vy: vars.particle === 'rain' ? 360 + (i % 4) * 60 : (vars.particle === 'fireflies' ? -14 : 8),
+}));
+
+let actor1 = null;
+let actor2 = null;
+let motionTracks = {};
+let camTrack = { zoomFrom: 1, zoomTo: 1.08, panXFrom: -24, panXTo: 24, panYFrom: 0, panYTo: 0, shakeAmp: 0, parallax: { bg: 0.25, mid: 0.6, fg: 1.2 } };
+
+async function hydrate() {
+  try {
+    const reqs = [
+      fetch(`/api/engine/characters/${encodeURIComponent(vars.actor || 'char_car_0001')}`).then((r) => (r.ok ? r.json() : null)),
+      vars.actor2 ? fetch(`/api/engine/characters/${encodeURIComponent(vars.actor2)}`).then((r) => (r.ok ? r.json() : null)) : Promise.resolve(null),
+      fetch(`/api/engine/blend?base=${encodeURIComponent(vars.motion || 'talk_gesture')}&overlay=${encodeURIComponent(vars.overlay || 'idle')}&intensity=${encodeURIComponent(vars.blend ?? 0.35)}`).then((r) => (r.ok ? r.json() : null)),
+      fetch(`/api/engine/cameras`).then((r) => (r.ok ? r.json() : [])),
+    ];
+    const [a1, a2, bl, cams] = await Promise.all(reqs);
+    actor1 = a1;
+    actor2 = a2;
+    if (bl && bl.tracks) motionTracks = bl.tracks;
+    const foundCam = Array.isArray(cams) ? cams.find((c) => c.id === vars.camera) : null;
+    if (foundCam) camTrack = foundCam;
+  } catch {
+    // Graceful minimal fallback
+  }
+}
+
+function drawEnvironment(t, camX, camY, pRates) {
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, env.skyTop);
+  grad.addColorStop(1, env.skyBot);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Sun / Moon / Data Ring (BG plane)
+  ctx.save();
+  ctx.translate(-camX * pRates.bg, -camY * pRates.bg);
+  if (style === 'documentary') {
+    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+    ctx.lineWidth = 1;
+    for (let gx = 0; gx < W + 160; gx += 64) {
+      ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke();
+    }
+    for (let gy = 0; gy < H; gy += 64) {
+      ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W + 160, gy); ctx.stroke();
+    }
+    ctx.strokeStyle = env.accent + '44';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(W * 0.5, H * 0.42, Math.min(W, H) * 0.28, 0, Math.PI * 2);
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = style === 'horror' ? '#cbd5e133' : '#fef08acc';
+    ctx.beginPath();
+    ctx.arc(W * 0.78, H * 0.22, H * 0.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Far hills / skyline silhouettes
+  ctx.fillStyle = env.hill;
+  ctx.beginPath();
+  ctx.moveTo(-160, H);
+  for (let x = -160; x <= W + 160; x += 120) {
+    ctx.lineTo(x, H * 0.62 + Math.sin(x * 0.008) * (H * 0.07));
+  }
+  ctx.lineTo(W + 160, H);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // Midground layer
+  ctx.save();
+  ctx.translate(-camX * pRates.mid, -camY * pRates.mid);
+  ctx.fillStyle = env.mid;
+  if (style === 'horror') {
+    for (let i = -1; i < 9; i += 1) {
+      const tx = i * (W / 7);
+      ctx.fillRect(tx, H * 0.18, 22, H * 0.62);
+    }
+  } else if (style === 'documentary') {
+    for (let i = 0; i < 6; i += 1) {
+      const bx = i * (W / 5);
+      const bh = H * (0.28 + (i % 3) * 0.08);
+      ctx.fillRect(bx, H * 0.74 - bh, W / 7.5, bh);
+      ctx.fillStyle = env.accent + '28';
+      ctx.fillRect(bx + 10, H * 0.74 - bh + 12, W / 7.5 - 20, 6);
+      ctx.fillStyle = env.mid;
+    }
+  } else {
+    for (let i = 0; i < 6; i += 1) {
+      const tx = i * (W / 4.5);
+      ctx.beginPath();
+      ctx.arc(tx, H * 0.6, H * 0.12, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.fillStyle = env.ground;
+  ctx.fillRect(-200, H * 0.72, W + 400, H * 0.4);
+  ctx.restore();
+}
+
+function drawParticles(dt, t) {
+  const mode = vars.particle || 'none';
+  if (mode === 'none') return;
+  ctx.save();
+  for (let i = 0; i < pPool.length; i += 1) {
+    const p = pPool[i];
+    p.x = (p.x + p.vx * dt + W) % W;
+    p.y = (p.y + p.vy * dt + H) % H;
+    if (mode === 'rain') {
+      ctx.strokeStyle = 'rgba(203,213,225,0.45)';
+      ctx.lineWidth = lowRam ? 1 : 1.5;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.x - 6, p.y + 18 * p.s);
+      ctx.stroke();
+    } else if (mode === 'fireflies') {
+      const a = 0.35 + Math.sin(t * 4 + i) * 0.35;
+      ctx.fillStyle = `rgba(253,224,71,${a})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 2.5 * p.s, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (mode === 'fog') {
+      ctx.fillStyle = 'rgba(203,213,225,0.06)';
+      ctx.beginPath();
+      ctx.ellipse(p.x, H * 0.68 + Math.sin(i) * 40, 120 * p.s, 28 * p.s, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (mode === 'sparks') {
+      ctx.fillStyle = 'rgba(248,113,113,0.72)';
+      ctx.fillRect(p.x, p.y, 3, 3);
+    } else {
+      ctx.fillStyle = 'rgba(255,255,255,0.16)';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 1.8 * p.s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+const proxy = { progress: 0 };
+const tl = gsap.timeline({ paused: true });
+tl.to(proxy, { progress: 1, duration: dur, ease: 'none' }, 0);
+window.__timelines = window.__timelines || {};
+window.__timelines.procedural_stage = tl;
+
+let lastT = 0;
+let lastFrameMs = 0;
+const minFrameGap = lowRam ? 58 : 16;
+
+function renderLoop(nowMs) {
+  if (nowMs - lastFrameMs >= minFrameGap) {
+    lastFrameMs = nowMs;
+    const p = proxy.progress;
+    const t = p * dur;
+    const dt = Math.max(0.016, Math.min(0.1, t - lastT || 0.03));
+    lastT = t;
+
+    const ease = camTrack.easing === 'expoOut' ? 1 - Math.pow(2, -8 * p) : p;
+    const zoom = camTrack.zoomFrom + (camTrack.zoomTo - camTrack.zoomFrom) * ease;
+    const shakeX = camTrack.shakeAmp ? Math.sin(t * (camTrack.shakeFreq || 16)) * camTrack.shakeAmp : 0;
+    const shakeY = camTrack.shakeAmp ? Math.cos(t * (camTrack.shakeFreq || 16) * 1.15) * (camTrack.shakeAmp * 0.65) : 0;
+    const orbitY = camTrack.orbitAmp ? Math.sin(p * Math.PI * 2) * camTrack.orbitAmp : 0;
+    const camX = (camTrack.panXFrom + (camTrack.panXTo - camTrack.panXFrom) * ease) + shakeX;
+    const camY = (camTrack.panYFrom + (camTrack.panYTo - camTrack.panYFrom) * ease) + orbitY + shakeY;
+
+    ctx.save();
+    ctx.clearRect(0, 0, W, H);
+    ctx.translate(W * 0.5, H * 0.5);
+    ctx.scale(zoom, zoom);
+    ctx.translate(-W * 0.5, -H * 0.5);
+
+    drawEnvironment(t, camX, camY, camTrack.parallax || { bg: 0.25, mid: 0.6, fg: 1.2 });
+
+    const charScale = lowRam ? 0.92 : 1.78;
+    const floorY = H * 0.78;
+    if (actor1) {
+      const x1 = actor2 ? W * 0.34 : W * 0.5;
+      drawProceduralCharacter(ctx, actor1, {
+        x: x1 - camX * 0.7,
+        y: floorY - camY * 0.5,
+        scale: charScale,
+        t,
+        facing: 1,
+        motion: motionTracks,
+        speaking: true,
+      });
+    }
+    if (actor2) {
+      drawProceduralCharacter(ctx, actor2, {
+        x: W * 0.68 - camX * 0.7,
+        y: floorY - camY * 0.5,
+        scale: charScale * 0.96,
+        t: t + 0.6,
+        facing: -1,
+        motion: { bodyBob: { amp: 2.5, freq: 0.45 }, headTilt: { amp: 0.08, freq: 0.5 } },
+        speaking: false,
+      });
+    }
+
+    drawParticles(dt, t);
+
+    // Subtle horror vignette
+    if (style === 'horror') {
+      const vg = ctx.createRadialGradient(W * 0.5, H * 0.45, W * 0.18, W * 0.5, H * 0.5, W * 0.68);
+      vg.addColorStop(0, 'rgba(0,0,0,0)');
+      vg.addColorStop(1, 'rgba(2,4,10,0.78)');
+      ctx.fillStyle = vg;
+      ctx.fillRect(0, 0, W, H);
+    }
+    ctx.restore();
+  }
+  requestAnimationFrame(renderLoop);
+}
+
+hydrate().then(() => requestAnimationFrame(renderLoop));
+</script>
+</body>
+</html>

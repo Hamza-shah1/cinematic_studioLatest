@@ -2,10 +2,11 @@
   "name": "quote",
   "types": ["documentary"],
   "min_duration": 3.0,
-  "max_duration": 12.0,
-  "default_transition": "cut",
+  "max_duration": 14.0,
+  "default_transition": "crossfade",
   "variables": [
-    {"id": "text", "type": "string", "required": true, "default": "History remembers builders.", "max_length": 180},
-    {"id": "author", "type": "string", "required": false, "default": "", "max_length": 60}
+    {"id": "text", "type": "string", "required": true, "default": "History remembers builders.", "max_length": 220},
+    {"id": "author", "type": "string", "required": false, "default": "", "max_length": 80},
+    {"id": "image", "type": "string", "required": false, "default": ""}
   ]
 }

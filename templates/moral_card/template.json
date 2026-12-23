@@ -1,10 +1,12 @@
 {
   "name": "moral_card",
   "types": ["kids"],
-  "min_duration": 2.5,
+  "min_duration": 3.0,
   "max_duration": 10.0,
-  "default_transition": "crossfade",
+  "default_transition": "dip_to_black",
   "variables": [
-    {"id": "text", "type": "string", "required": true, "default": "Kindness makes every day brighter.", "max_length": 140}
+    {"id": "image", "type": "string", "required": false, "default": ""},
+    {"id": "title", "type": "string", "required": false, "default": "SEEKH / MORAL"},
+    {"id": "text", "type": "string", "required": true, "default": "Kindness lights even the darkest night.", "max_length": 160}
   ]
 }

@@ -6,6 +6,7 @@
   "default_transition": "cut",
   "variables": [
     {"id": "text", "type": "string", "required": true, "default": "Title", "max_length": 70},
-    {"id": "subtitle", "type": "string", "required": false, "default": "", "max_length": 110}
+    {"id": "subtitle", "type": "string", "required": false, "default": "", "max_length": 110},
+    {"id": "image", "type": "string", "required": false, "default": ""}
   ]
 }

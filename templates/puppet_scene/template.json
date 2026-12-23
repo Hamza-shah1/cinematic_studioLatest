@@ -5,9 +5,14 @@
   "max_duration": 14.0,
   "default_transition": "crossfade",
   "variables": [
-    {"id": "background", "type": "string", "required": false, "default": "#dbeafe"},
-    {"id": "characters", "type": "string", "required": false, "default": "Mina"},
+    {"id": "background", "type": "string", "required": false, "default": "#0f2438"},
+    {"id": "image", "type": "string", "required": false, "default": ""},
+    {"id": "camera", "type": "string", "required": false, "default": "push-in"},
+    {"id": "mood", "type": "string", "required": false, "default": "golden"},
+    {"id": "characters", "type": "string", "required": false, "default": "Mina,Pip"},
     {"id": "actions", "type": "string", "required": false, "default": "blink,wave,slide"},
-    {"id": "text", "type": "string", "required": false, "default": "", "max_length": 140}
+    {"id": "speaker", "type": "string", "required": false, "default": ""},
+    {"id": "bubble", "type": "string", "required": false, "default": ""},
+    {"id": "text", "type": "string", "required": false, "default": "", "max_length": 220}
   ]
 }

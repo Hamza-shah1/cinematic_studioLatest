@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en" data-composition-variables='[{"id":"image","type":"string","default":""},{"id":"date","type":"string","default":""},{"id":"kicker","type":"string","default":""},{"id":"headline","type":"string","default":""},{"id":"caption","type":"string","default":""},{"id":"mood","type":"string","default":"storm"},{"id":"camera","type":"string","default":"push-in"},{"id":"action","type":"string","default":""}]'>
+<head>
+<meta charset="UTF-8" />
+<style>
+@font-face{font-family:'InterLocal';src:url('fonts/Inter-Regular.ttf') format('truetype');font-display:swap;}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{width:100vw;height:100vh;overflow:hidden;background:#05080f;color:#f8fafc;font-family:'InterLocal',system-ui,-apple-system,sans-serif;}
+.stage{position:relative;width:100%;height:100%;overflow:hidden;background:#05080f;}
+.bg{position:absolute;inset:-5%;background-size:cover;background-position:center;will-change:transform;}
+.grade{position:absolute;inset:0;pointer-events:none;mix-blend-mode:soft-light;opacity:0.42;}
+.grade.storm{background:linear-gradient(135deg,#0f172a 0%,#0c4a6e 50%,#1e293b 100%);}
+.grade.crisis{background:linear-gradient(135deg,#450a0a 0%,#991b1b 45%,#090d16 100%);}
+.grade.emerald{background:linear-gradient(135deg,#022c22 0%,#047857 45%,#064e3b 100%);}
+.grade.spotlight{background:radial-gradient(circle at 50% 35%,rgba(16,185,129,0.28),rgba(2,6,23,0.92) 70%);}
+.grade.dawn{background:linear-gradient(135deg,#78350f 0%,#d97706 42%,#065f46 100%);}
+.vignette{position:absolute;inset:0;pointer-events:none;background:
+  linear-gradient(180deg,rgba(4,7,14,0.68) 0%,rgba(4,7,14,0.08) 28%,rgba(4,7,14,0.12) 55%,rgba(4,7,14,0.9) 100%),
+  radial-gradient(ellipse at center,transparent 52%,rgba(2,4,10,0.65) 100%);}
+.letterbox-top,.letterbox-bot{position:absolute;left:0;right:0;height:6.5%;background:#020408;z-index:5;pointer-events:none;}
+.letterbox-top{top:0;}
+.letterbox-bot{bottom:0;}
+.scanline{position:absolute;inset:0;pointer-events:none;opacity:0.045;background:repeating-linear-gradient(0deg,#fff 0,#fff 1px,transparent 1px,transparent 4px);}
+.sweep{position:absolute;top:0;bottom:0;width:30%;left:-35%;background:linear-gradient(90deg,transparent,rgba(255,255,255,0.09),transparent);transform:skewX(-18deg);pointer-events:none;z-index:2;}
+.date-stamp{position:absolute;top:11%;left:6.5%;z-index:4;display:flex;align-items:center;gap:12px;}
+.date-dot{width:8px;height:8px;border-radius:50%;background:#10b981;box-shadow:0 0 12px #10b981;}
+.mood-crisis .date-dot{background:#ef4444;box-shadow:0 0 12px #ef4444;}
+.mood-dawn .date-dot{background:#f59e0b;box-shadow:0 0 12px #f59e0b;}
+.date-text{font-size:15px;font-weight:700;letter-spacing:0.22em;text-transform:uppercase;color:#e2e8f0;padding:6px 14px;background:rgba(5,10,20,0.7);border:1px solid rgba(255,255,255,0.16);border-left:3px solid #10b981;backdrop-filter:blur(6px);}
+.mood-crisis .date-text{border-left-color:#ef4444;}
+.mood-dawn .date-text{border-left-color:#f59e0b;}
+.lower{position:absolute;left:6.5%;right:12%;bottom:11%;z-index:4;display:flex;flex-direction:column;gap:10px;}
+.kicker-row{display:flex;align-items:center;gap:12px;}
+.accent-bar{width:44px;height:4px;background:#10b981;border-radius:2px;transform-origin:left center;}
+.mood-crisis .accent-bar{background:#ef4444;}
+.mood-dawn .accent-bar{background:#f59e0b;}
+.kicker{font-size:15px;font-weight:800;letter-spacing:0.24em;text-transform:uppercase;color:#6ee7b7;}
+.mood-crisis .kicker{color:#fca5a5;}
+.mood-dawn .kicker{color:#fcd34d;}
+h1{font-size:clamp(34px,4.8vw,64px);font-weight:900;line-height:1.05;letter-spacing:-0.025em;color:#ffffff;text-shadow:0 8px 30px rgba(0,0,0,0.85);max-width:920px;}
+.cap{font-size:clamp(17px,2vw,24px);line-height:1.45;color:#cbd5e1;max-width:820px;text-shadow:0 3px 16px rgba(0,0,0,0.92);font-weight:400;}
+.rec-rule{position:absolute;right:6.5%;top:11.5%;z-index:4;font-size:12px;font-weight:700;letter-spacing:0.2em;color:rgba(226,232,240,0.65);text-transform:uppercase;}
+</style>
+</head>
+<body>
+<div class="stage" id="stage" data-composition-id="doc_shot" data-start="0" data-duration="6" data-width="1280" data-height="720">
+  <div class="bg" id="bg"></div>
+  <div class="grade" id="grade"></div>
+  <div class="sweep" id="sweep"></div>
+  <div class="vignette"></div>
+  <div class="scanline"></div>
+  <div class="letterbox-top"></div>
+  <div class="letterbox-bot"></div>
+  <div class="date-stamp" id="dateWrap"><span class="date-dot"></span><span class="date-text" id="dateTxt"></span></div>
+  <div class="rec-rule" id="recRule">DOCUMENTARY · ARCHIVE RECONSTRUCTION</div>
+  <div class="lower">
+    <div class="kicker-row"><div class="accent-bar" id="bar"></div><div class="kicker" id="kicker"></div></div>
+    <h1 id="headline"></h1>
+    <p class="cap" id="caption"></p>
+  </div>
+</div>
+<script src="vendor/gsap.min.js"></script>
+<script>
+(function(){
+  const root = document.getElementById('stage');
+  const dur = Math.max(2, parseFloat(root.dataset.duration || '6'));
+  const vars = (window.__hyperframes && window.__hyperframes.getVariables()) || {};
+  const mood = String(vars.mood || 'storm').toLowerCase();
+  const cam = String(vars.camera || 'push-in').toLowerCase();
+
+  root.classList.add('mood-' + mood);
+  const bg = document.getElementById('bg');
+  if (vars.image) bg.style.backgroundImage = `url("${vars.image}")`;
+  document.getElementById('grade').classList.add(mood);
+
+  const dateWrap = document.getElementById('dateWrap');
+  if (vars.date) {
+    document.getElementById('dateTxt').textContent = vars.date;
+  } else {
+    dateWrap.style.display = 'none';
+  }
+  document.getElementById('kicker').textContent = vars.kicker || '';
+  document.getElementById('headline').textContent = vars.headline || '';
+  document.getElementById('caption').textContent = vars.caption || '';
+  if (!vars.kicker) document.querySelector('.kicker-row').style.display = vars.headline ? 'flex' : 'none';
+  if (!vars.headline) document.getElementById('headline').style.display = 'none';
+  if (!vars.caption) document.getElementById('caption').style.display = 'none';
+
+  const tl = gsap.timeline({ paused: true });
+  const camFrom = { scale: 1.0, x: 0, y: 0 };
+  const camTo = { scale: 1.09, x: 0, y: 0 };
+  if (cam === 'pull-out') { camFrom.scale = 1.12; camTo.scale = 1.01; }
+  else if (cam === 'pan-left') { camFrom.scale = 1.08; camFrom.x = 24; camTo.scale = 1.08; camTo.x = -24; }
+  else if (cam === 'pan-right') { camFrom.scale = 1.08; camFrom.x = -24; camTo.scale = 1.08; camTo.x = 24; }
+
+  tl.fromTo(bg, camFrom, { ...camTo, duration: dur, ease: 'sine.inOut' }, 0);
+  tl.fromTo('#sweep', { xPercent: 0, opacity: 0 }, { xPercent: 520, opacity: 1, duration: Math.min(2.4, dur * 0.48), ease: 'power2.inOut' }, 0.35);
+  tl.fromTo('#dateWrap', { y: -12, opacity: 0 }, { y: 0, opacity: 1, duration: 0.55, ease: 'power3.out' }, 0.15);
+  tl.fromTo('#bar', { scaleX: 0 }, { scaleX: 1, duration: 0.5, ease: 'power3.out' }, 0.25);
+  tl.fromTo('#kicker', { x: -16, opacity: 0 }, { x: 0, opacity: 1, duration: 0.5, ease: 'power3.out' }, 0.3);
+  tl.fromTo('#headline', { y: 26, opacity: 0, filter: 'blur(4px)' }, { y: 0, opacity: 1, filter: 'blur(0px)', duration: 0.7, ease: 'power4.out' }, 0.35);
+  tl.fromTo('#caption', { y: 16, opacity: 0 }, { y: 0, opacity: 1, duration: 0.65, ease: 'power3.out' }, 0.55);
+  tl.fromTo('.date-dot', { opacity: 0.45 }, { opacity: 1, duration: 0.6, repeat: Math.max(1, Math.floor(dur / 1.2)), yoyo: true, ease: 'sine.inOut' }, 0.2);
+
+  window.__timelines = window.__timelines || {};
+  window.__timelines[root.dataset.compositionId] = tl;
+})();
+</script>
+</body>
+</html>

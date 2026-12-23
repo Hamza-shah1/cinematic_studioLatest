@@ -2,9 +2,11 @@
   "name": "timeline",
   "types": ["documentary"],
   "min_duration": 3.0,
-  "max_duration": 14.0,
-  "default_transition": "cut",
+  "max_duration": 16.0,
+  "default_transition": "crossfade",
   "variables": [
-    {"id": "events", "type": "string", "required": true, "default": "2600 BCE:Rise|1900 BCE:Decline|1922 CE:Discovery", "max_length": 240}
+    {"id": "title", "type": "string", "required": false, "default": "", "max_length": 90},
+    {"id": "image", "type": "string", "required": false, "default": ""},
+    {"id": "events", "type": "string", "required": true, "default": "2600 BCE:Rise|1900 BCE:Decline|1922 CE:Discovery", "max_length": 360}
   ]
 }

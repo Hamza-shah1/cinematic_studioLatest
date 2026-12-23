@@ -1,45 +1,298 @@
 <!DOCTYPE html>
-<html lang="en" data-composition-variables='[{"id":"background","type":"string","default":"#dbeafe"},{"id":"characters","type":"string","default":"Mina"},{"id":"actions","type":"string","default":"blink,wave,slide"},{"id":"text","type":"string","default":""}]'>
-<head><meta charset="UTF-8"/><style>
-*{box-sizing:border-box;margin:0;padding:0;}
-body{width:100vw;height:100vh;overflow:hidden;background:#dbeafe;font-family:system-ui,sans-serif;}
-.stage{width:100%;height:100%;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;}
-.caption{margin-top:16px;font-size:28px;font-weight:700;color:#1e3a8a;max-width:80%;text-align:center;}
-</style></head>
+<html lang="en" data-composition-variables='[{"id":"background","type":"string","default":"#0f2438"},{"id":"image","type":"string","default":""},{"id":"camera","type":"string","default":"push-in"},{"id":"mood","type":"string","default":"golden"},{"id":"characters","type":"string","default":"Mina,Pip"},{"id":"actions","type":"string","default":"blink,wave,slide"},{"id":"speaker","type":"string","default":""},{"id":"bubble","type":"string","default":""},{"id":"text","type":"string","default":""}]'>
+<head>
+<meta charset="UTF-8"/>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{width:100vw;height:100vh;overflow:hidden;background:#0b192c;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;}
+  .stage{position:relative;width:100%;height:100%;overflow:hidden;background:#0b192c;}
+
+  /* Full-bleed illustrated cartoon frame layer */
+  .art-layer{position:absolute;inset:-4%;background-size:cover;background-position:center;display:none;will-change:transform;}
+  .art-layer.active{display:block;}
+
+  /* Illustrated articulated SVG fallback layer when no image URL is given */
+  .svg-world{position:absolute;inset:0;width:100%;height:100%;display:block;}
+  .svg-world.hidden{display:none;}
+
+  /* Lighting mood tint & soft cinematic vignette */
+  .mood-overlay{position:absolute;inset:0;pointer-events:none;mix-blend-mode:screen;opacity:0.35;}
+  .vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 44%,transparent 48%,rgba(6,12,24,0.52) 100%);}
+
+  /* Floating fireflies / glowing motes / wind leaves */
+  .fx-layer{position:absolute;inset:0;pointer-events:none;overflow:hidden;}
+  .mote{position:absolute;border-radius:999px;opacity:0;}
+  .leaf{position:absolute;width:18px;height:10px;border-radius:100% 0 100% 0;opacity:0;}
+
+  /* Comic-style character speech bubble */
+  .speech-wrap{position:absolute;top:7%;right:7%;max-width:44%;opacity:0;transform-origin:bottom left;z-index:5;}
+  .speech{background:#fffdf7;color:#1e293b;border:4px solid #1e293b;border-radius:26px;padding:16px 24px;box-shadow:0 12px 0 rgba(15,23,42,0.28);font-size:clamp(18px,2.1vw,26px);font-weight:700;line-height:1.35;}
+  .speech-speaker{font-size:13px;font-weight:800;letter-spacing:0.08em;color:#0284c7;margin-bottom:4px;text-transform:uppercase;}
+  .speech-tail{width:24px;height:24px;background:#fffdf7;border-left:4px solid #1e293b;border-bottom:4px solid #1e293b;transform:rotate(-45deg);margin:-13px 0 0 36px;}
+
+  /* Subtle story subtitle scrim */
+  .sub-scrim{position:absolute;left:0;right:0;bottom:0;padding:48px 7% 28px;background:linear-gradient(to top,rgba(5,10,20,0.84) 0%,rgba(5,10,20,0.42) 55%,transparent 100%);display:flex;justify-content:center;align-items:flex-end;z-index:4;}
+  .caption{max-width:86%;text-align:center;font-size:clamp(21px,2.4vw,30px);font-weight:700;line-height:1.42;color:#fefce8;text-shadow:0 2px 10px rgba(0,0,0,0.9),0 0 2px rgba(0,0,0,0.95);opacity:0;}
+  html[dir="rtl"] .caption{line-height:1.9;font-family:"Noto Nastaliq Urdu",Georgia,serif;}
+  html[dir="rtl"] .speech-wrap{right:auto;left:7%;}
+</style>
+</head>
 <body>
-<div class="stage" data-composition-id="puppet_scene" data-start="0" data-duration="5" data-width="1280" data-height="720">
-  <svg id="puppet" width="340" height="360" viewBox="0 0 340 360">
-    <g id="charRoot">
-      <rect x="115" y="170" width="110" height="140" rx="28" fill="#3b82f6"/>
-      <g id="armLeft" style="transform-origin:115px 190px;"><rect x="65" y="182" width="54" height="22" rx="11" fill="#fbbf24"/></g>
-      <g id="armRight" style="transform-origin:225px 190px;"><rect x="221" y="182" width="54" height="22" rx="11" fill="#fbbf24"/></g>
-      <g id="head" style="transform-origin:170px 155px;">
-        <circle cx="170" cy="110" r="56" fill="#fde68a"/>
-        <g id="eyesOpen"><circle cx="150" cy="104" r="7" fill="#1e293b"/><circle cx="190" cy="104" r="7" fill="#1e293b"/></g>
-        <g id="eyesClosed" opacity="0"><path d="M142,104 Q150,110 158,104" stroke="#1e293b" stroke-width="4" fill="none"/><path d="M182,104 Q190,110 198,104" stroke="#1e293b" stroke-width="4" fill="none"/></g>
-        <path d="M150,130 Q170,148 190,130" stroke="#b45309" stroke-width="5" fill="none" stroke-linecap="round"/>
+<div class="stage" id="stage" data-composition-id="puppet_scene" data-start="0" data-duration="6" data-width="1280" data-height="720">
+  <div class="art-layer" id="art"></div>
+
+  <!-- Articulated 2D cartoon SVG stage (used when no illustration URL is provided) -->
+  <svg class="svg-world" id="svgWorld" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#38bdf8"/>
+        <stop offset="65%" stop-color="#bae6fd"/>
+        <stop offset="100%" stop-color="#fef3c7"/>
+      </linearGradient>
+      <linearGradient id="hillFar" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#60a5fa"/>
+        <stop offset="100%" stop-color="#34d399"/>
+      </linearGradient>
+      <linearGradient id="hillNear" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#4ade80"/>
+        <stop offset="100%" stop-color="#15803d"/>
+      </linearGradient>
+      <linearGradient id="tunicGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#14b8a6"/>
+        <stop offset="100%" stop-color="#0f766e"/>
+      </linearGradient>
+    </defs>
+    <rect width="1280" height="720" fill="url(#skyGrad)"/>
+    <circle cx="1060" cy="140" r="64" fill="#fde047" opacity="0.9"/>
+    <circle cx="1060" cy="140" r="96" fill="#fef08a" opacity="0.35"/>
+
+    <g id="clouds">
+      <g class="cloud" transform="translate(140,120)"><ellipse cx="0" cy="0" rx="58" ry="26" fill="#fff"/><ellipse cx="42" cy="-12" rx="44" ry="28" fill="#fff"/><ellipse cx="-38" cy="4" rx="36" ry="20" fill="#fff"/></g>
+      <g class="cloud" transform="translate(640,95)"><ellipse cx="0" cy="0" rx="70" ry="30" fill="#fff" opacity="0.92"/><ellipse cx="48" cy="-14" rx="48" ry="30" fill="#fff" opacity="0.92"/><ellipse cx="-44" cy="6" rx="42" ry="22" fill="#fff" opacity="0.92"/></g>
+    </g>
+
+    <path d="M0,455 Q240,340 520,425 T1040,400 T1280,435 L1280,720 L0,720 Z" fill="url(#hillFar)" opacity="0.7"/>
+    <path d="M0,515 Q320,420 680,505 T1280,475 L1280,720 L0,720 Z" fill="url(#hillNear)"/>
+    <path d="M0,580 Q640,530 1280,585 L1280,720 L0,720 Z" fill="#166534"/>
+
+    <!-- Articulated Mina cartoon rig -->
+    <g id="charRoot" transform="translate(640, 565)">
+      <ellipse cx="0" cy="18" rx="68" ry="14" fill="rgba(15,23,42,0.28)"/>
+      <!-- Legs & boots -->
+      <rect x="-32" y="-58" width="22" height="62" rx="10" fill="#334155" stroke="#1e293b" stroke-width="5"/>
+      <rect x="10" y="-58" width="22" height="62" rx="10" fill="#334155" stroke="#1e293b" stroke-width="5"/>
+      <ellipse cx="-24" cy="8" rx="22" ry="11" fill="#78350f" stroke="#1e293b" stroke-width="5"/>
+      <ellipse cx="24" cy="8" rx="22" ry="11" fill="#78350f" stroke="#1e293b" stroke-width="5"/>
+
+      <!-- Left Arm -->
+      <g id="armLeft" style="transform-origin:-42px -162px;">
+        <path d="M-40,-162 C-74,-142 -96,-106 -108,-78" stroke="#0f766e" stroke-width="26" stroke-linecap="round" fill="none"/>
+        <path d="M-40,-162 C-74,-142 -96,-106 -108,-78" stroke="#1e293b" stroke-width="5" stroke-linecap="round" fill="none" opacity="0.25"/>
+        <circle cx="-110" cy="-76" r="14" fill="#d98a5f" stroke="#1e293b" stroke-width="4.5"/>
+      </g>
+
+      <!-- Right Arm (waving) -->
+      <g id="armRight" style="transform-origin:42px -162px;">
+        <path d="M40,-162 C78,-146 108,-182 118,-216" stroke="#0f766e" stroke-width="26" stroke-linecap="round" fill="none"/>
+        <circle cx="119" cy="-218" r="14" fill="#d98a5f" stroke="#1e293b" stroke-width="4.5"/>
+      </g>
+
+      <!-- Tunic torso -->
+      <g id="torso" style="transform-origin:0px -100px;">
+        <path d="M-46,-176 L46,-176 L64,-52 Q0,-34 -64,-52 Z" fill="url(#tunicGrad)" stroke="#1e293b" stroke-width="5.5" stroke-linejoin="round"/>
+        <path d="M-46,-70 Q0,-56 46,-70" stroke="#fbbf24" stroke-width="7" fill="none"/>
+        <path d="M-36,-176 Q0,-150 36,-176" stroke="#fbbf24" stroke-width="18" stroke-linecap="round" fill="none"/>
+        <path d="M-36,-176 Q0,-150 36,-176" stroke="#1e293b" stroke-width="4" stroke-linecap="round" fill="none" opacity="0.45"/>
+        <g id="scarfTail" style="transform-origin:32px -166px;">
+          <path d="M24,-166 C66,-152 94,-118 88,-76 C68,-82 48,-102 22,-142 Z" fill="#facc15" stroke="#1e293b" stroke-width="4.5" stroke-linejoin="round"/>
+        </g>
+      </g>
+
+      <!-- Head with braids, shaded eyes, blush, blinking & talking mouth -->
+      <g id="head" style="transform-origin:0px -195px;">
+        <!-- Braided pigtails -->
+        <g id="braidL" style="transform-origin:-54px -215px;">
+          <path d="M-54,-226 C-86,-200 -88,-154 -70,-124" stroke="#1e1b24" stroke-width="26" stroke-linecap="round" fill="none"/>
+          <circle cx="-70" cy="-124" r="9" fill="#14b8a6" stroke="#1e293b" stroke-width="3.5"/>
+        </g>
+        <g id="braidR" style="transform-origin:54px -215px;">
+          <path d="M54,-226 C86,-200 88,-154 70,-124" stroke="#1e1b24" stroke-width="26" stroke-linecap="round" fill="none"/>
+          <circle cx="70" cy="-124" r="9" fill="#14b8a6" stroke="#1e293b" stroke-width="3.5"/>
+        </g>
+        <!-- Neck & face -->
+        <rect x="-14" y="-202" width="28" height="28" rx="8" fill="#c67850" stroke="#1e293b" stroke-width="4.5"/>
+        <circle cx="-64" cy="-244" r="14" fill="#d98a5f" stroke="#1e293b" stroke-width="4.5"/>
+        <circle cx="64" cy="-244" r="14" fill="#d98a5f" stroke="#1e293b" stroke-width="4.5"/>
+        <circle cx="0" cy="-252" r="64" fill="#e09468" stroke="#1e293b" stroke-width="5.5"/>
+        <!-- Hair bangs -->
+        <path d="M-64,-256 C-62,-324 62,-324 64,-256 C48,-282 14,-294 0,-276 C-14,-294 -48,-282 -64,-256 Z" fill="#1f1b24" stroke="#1e293b" stroke-width="5"/>
+        <!-- Bindi -->
+        <circle cx="0" cy="-266" r="4" fill="#e11d48"/>
+        <!-- Eyebrows -->
+        <path d="M-38,-268 Q-24,-278 -12,-270" stroke="#1e1b24" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+        <path d="M12,-270 Q24,-278 38,-268" stroke="#1e1b24" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+        <!-- Blush -->
+        <ellipse cx="-38" cy="-232" rx="11" ry="6" fill="#fb7185" opacity="0.45"/>
+        <ellipse cx="38" cy="-232" rx="11" ry="6" fill="#fb7185" opacity="0.45"/>
+        <!-- Eyes open -->
+        <g id="eyesOpen">
+          <ellipse cx="-24" cy="-246" rx="11" ry="13" fill="#fff" stroke="#1e293b" stroke-width="3.5"/>
+          <ellipse cx="24" cy="-246" rx="11" ry="13" fill="#fff" stroke="#1e293b" stroke-width="3.5"/>
+          <circle cx="-22" cy="-246" r="7" fill="#3b2314"/>
+          <circle cx="26" cy="-246" r="7" fill="#3b2314"/>
+          <circle cx="-19" cy="-250" r="2.8" fill="#fff"/>
+          <circle cx="29" cy="-250" r="2.8" fill="#fff"/>
+        </g>
+        <!-- Eyes closed -->
+        <g id="eyesClosed" opacity="0">
+          <path d="M-35,-246 Q-24,-236 -13,-246" stroke="#1e293b" stroke-width="5" fill="none" stroke-linecap="round"/>
+          <path d="M13,-246 Q24,-236 35,-246" stroke="#1e293b" stroke-width="5" fill="none" stroke-linecap="round"/>
+        </g>
+        <!-- Talking smile -->
+        <g id="mouth">
+          <path d="M-18,-222 Q0,-202 18,-222 Z" fill="#9f1239" stroke="#1e293b" stroke-width="4" stroke-linejoin="round"/>
+          <path d="M-9,-216 Q0,-210 9,-216" stroke="#fb7185" stroke-width="5" fill="none" stroke-linecap="round"/>
+        </g>
       </g>
     </g>
   </svg>
-  <div class="caption" id="cp"></div>
+
+  <div class="mood-overlay" id="mood"></div>
+  <div class="vignette"></div>
+  <div class="fx-layer" id="fx"></div>
+
+  <div class="speech-wrap" id="speechWrap">
+    <div class="speech">
+      <div class="speech-speaker" id="speechSpeaker"></div>
+      <div id="speechText"></div>
+    </div>
+    <div class="speech-tail"></div>
+  </div>
+
+  <div class="sub-scrim" id="subScrim">
+    <div class="caption" id="cp"></div>
+  </div>
 </div>
 <script src="vendor/gsap.min.js"></script>
 <script>
 (function(){
   const root=document.querySelector('[data-composition-id]');
-  const dur=parseFloat(root.dataset.duration||'5');
+  const dur=parseFloat(root.dataset.duration||'6');
   const vars=(window.__hyperframes&&window.__hyperframes.getVariables())||{};
-  document.getElementById('cp').textContent=vars.text||'';
-  const tl=gsap.timeline({paused:true});
-  tl.fromTo('#charRoot',{x:-80,opacity:0},{x:0,opacity:1,duration:0.65,ease:'back.out(1.4)'},0);
-  tl.fromTo('#armRight',{rotate:0},{rotate:-32,duration:0.4,yoyo:true,repeat:Math.max(1,Math.floor(dur/0.8)),ease:'sine.inOut'},0.3);
-  tl.fromTo('#head',{rotate:-3},{rotate:3,duration:1.2,yoyo:true,repeat:-1,ease:'sine.inOut'},0.2);
-  // Periodic deterministic blink
-  for(let t=1.1;t<dur-0.3;t+=1.8){
-    tl.fromTo('#eyesOpen',{opacity:1},{opacity:0,duration:0.06,yoyo:true,repeat:1},t);
-    tl.fromTo('#eyesClosed',{opacity:0},{opacity:1,duration:0.06,yoyo:true,repeat:1},t);
+  const art=document.getElementById('art');
+  const svgWorld=document.getElementById('svgWorld');
+  const moodEl=document.getElementById('mood');
+  const fx=document.getElementById('fx');
+  const cp=document.getElementById('cp');
+  const subScrim=document.getElementById('subScrim');
+
+  const hasImage=Boolean(vars.image&&String(vars.image).trim());
+  const mood=String(vars.mood||'golden');
+  const camera=String(vars.camera||'push-in');
+  const text=String(vars.text||'').trim();
+  const bubble=String(vars.bubble||'').trim();
+  const speaker=String(vars.speaker||'').trim();
+
+  if(hasImage){
+    art.style.backgroundImage=`url("${vars.image}")`;
+    art.classList.add('active');
+    svgWorld.classList.add('hidden');
+  }else if(vars.background){
+    document.getElementById('stage').style.background=vars.background;
   }
-  window.__timelines=window.__timelines||{};window.__timelines[root.dataset.compositionId]=tl;
+
+  if(text){cp.textContent=text;}else{subScrim.style.display='none';}
+
+  // Lighting mood overlays
+  const moods={
+    golden:'radial-gradient(circle at 75% 25%,rgba(253,224,71,0.55),transparent 55%)',
+    forest:'radial-gradient(circle at 50% 48%,rgba(52,211,153,0.45),rgba(15,118,110,0.18) 65%,transparent)',
+    moonlit:'radial-gradient(circle at 38% 18%,rgba(147,197,253,0.55),transparent 55%)',
+    storm:'radial-gradient(circle at 80% 15%,rgba(129,140,248,0.45),rgba(30,58,138,0.22) 60%,transparent)',
+    sunrise:'radial-gradient(circle at 42% 62%,rgba(251,146,60,0.58),rgba(253,224,71,0.25) 55%,transparent)'
+  };
+  moodEl.style.background=moods[mood]||moods.golden;
+
+  // Deterministic ambient particles (fireflies / golden dust / wind leaves)
+  const tl=gsap.timeline({paused:true});
+  const count=mood==='forest'||mood==='sunrise'||mood==='moonlit'?22:mood==='storm'?16:12;
+  for(let i=0;i<count;i++){
+    const sx=((i*97+13)%100);
+    const sy=((i*53+21)%78)+6;
+    if(mood==='storm'&&i%2===0){
+      const leaf=document.createElement('div');
+      leaf.className='leaf';
+      leaf.style.left=(-4-(i%3)*6)+'%';
+      leaf.style.top=sy+'%';
+      leaf.style.background=i%4===0?'#86efac':'#34d399';
+      fx.appendChild(leaf);
+      tl.fromTo(leaf,
+        {x:0,y:0,rotate:0,opacity:0},
+        {x:1420,y:((i%5)-2)*75,rotate:360+(i*25),opacity:0.85,duration:Math.max(2.6,dur*(0.55+((i%4)*0.12))),ease:'none',repeat:Math.ceil(dur/3)},
+        (i%6)*0.35
+      );
+    }else{
+      const m=document.createElement('div');
+      m.className='mote';
+      const sz=4+((i*3)%9);
+      m.style.width=sz+'px';
+      m.style.height=sz+'px';
+      m.style.left=sx+'%';
+      m.style.top=sy+'%';
+      const col=mood==='moonlit'?'#bae6fd':mood==='forest'?'#fde047':'#fef08a';
+      m.style.background=col;
+      m.style.boxShadow=`0 0 ${sz*3}px ${sz}px ${col}`;
+      fx.appendChild(m);
+      const driftX=((i%2===0?1:-1)*(18+(i%4)*14));
+      const driftY=-(20+(i%5)*16);
+      tl.fromTo(m,
+        {x:0,y:0,opacity:0,scale:0.5},
+        {x:driftX,y:driftY,opacity:0.9,scale:1.15,duration:dur*0.42,yoyo:true,repeat:1,ease:'sine.inOut'},
+        (i%7)*0.22
+      );
+    }
+  }
+
+  // Camera motion on illustrated cartoon frame
+  if(hasImage){
+    if(camera==='pull-out'){
+      tl.fromTo(art,{scale:1.14,x:-16,y:-6},{scale:1.01,x:10,y:4,duration:dur,ease:'sine.inOut'},0);
+    }else if(camera==='pan-left'){
+      tl.fromTo(art,{scale:1.1,x:28,y:0},{scale:1.1,x:-28,y:0,duration:dur,ease:'sine.inOut'},0);
+    }else if(camera==='pan-right'){
+      tl.fromTo(art,{scale:1.1,x:-28,y:0},{scale:1.1,x:28,y:0,duration:dur,ease:'sine.inOut'},0);
+    }else{
+      tl.fromTo(art,{scale:1.0,x:0,y:4},{scale:1.12,x:0,y:-10,duration:dur,ease:'sine.inOut'},0);
+    }
+  }else{
+    // Articulated SVG character animation
+    tl.fromTo('#charRoot',{y:24,opacity:0},{y:0,opacity:1,duration:0.6,ease:'back.out(1.4)'},0);
+    tl.fromTo('.cloud',{x:-30},{x:60,duration:dur,ease:'none'},0);
+    tl.fromTo('#armRight',{rotate:-8},{rotate:22,duration:0.42,yoyo:true,repeat:Math.max(1,Math.floor(dur/0.84)),ease:'sine.inOut'},0.2);
+    tl.fromTo('#scarfTail',{rotate:-4},{rotate:10,duration:0.7,yoyo:true,repeat:Math.max(1,Math.floor(dur/1.4)),ease:'sine.inOut'},0);
+    tl.fromTo('#head',{rotate:-3.5},{rotate:3.5,duration:1.15,yoyo:true,repeat:Math.max(1,Math.floor(dur/2.3)),ease:'sine.inOut'},0.1);
+    tl.fromTo('#torso',{scaleY:1},{scaleY:1.025,duration:1.0,yoyo:true,repeat:Math.max(1,Math.floor(dur/2)),ease:'sine.inOut'},0);
+    tl.fromTo('#mouth',{scaleY:0.55},{scaleY:1.15,duration:0.22,yoyo:true,repeat:Math.max(2,Math.floor(dur/0.44)),ease:'sine.inOut'},0.3);
+    for(let t=1.0;t<dur-0.3;t+=1.9){
+      tl.fromTo('#eyesOpen',{opacity:1},{opacity:0,duration:0.06,yoyo:true,repeat:1},t);
+      tl.fromTo('#eyesClosed',{opacity:0},{opacity:1,duration:0.06,yoyo:true,repeat:1},t);
+    }
+  }
+
+  // Optional speech bubble pop-in
+  if(bubble){
+    document.getElementById('speechSpeaker').textContent=speaker||'';
+    document.getElementById('speechText').textContent=bubble;
+    tl.fromTo('#speechWrap',{scale:0.65,opacity:0,y:16},{scale:1,opacity:1,y:0,duration:0.48,ease:'back.out(1.7)'},Math.min(0.45,dur*0.14));
+  }
+
+  // Subtitle fade-in
+  if(text){
+    tl.fromTo(cp,{opacity:0,y:14},{opacity:1,y:0,duration:0.5,ease:'power3.out'},0.2);
+  }
+
+  window.__timelines=window.__timelines||{};
+  window.__timelines[root.dataset.compositionId]=tl;
 })();
 </script>
 </body>

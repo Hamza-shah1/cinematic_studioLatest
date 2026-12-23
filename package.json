@@ -7,8 +7,8 @@
   "scripts": {
     "dev": "node server.js",
     "start": "node server.js",
-    "build": "node --check server.js && node --check public/app.js",
-    "lint": "node --check server.js && node --check public/app.js"
+    "build": "node --check server.js && node --check engine/prng.js && node --check engine/characterFactory.js && node --check engine/motionLibrary.js && node --check engine/cameraLibrary.js && node --check engine/sceneEngine.js && node --check engine/exportQueue.js && node --check public/app.js && node --check public/rigRenderer.js && node --check public/engineWorker.js && node --check public/studioEngine.js",
+    "lint": "node --check server.js && node --check engine/prng.js && node --check engine/characterFactory.js && node --check engine/motionLibrary.js && node --check engine/cameraLibrary.js && node --check engine/sceneEngine.js && node --check engine/exportQueue.js && node --check public/app.js && node --check public/rigRenderer.js && node --check public/engineWorker.js && node --check public/studioEngine.js"
   },
   "dependencies": {
     "express": "^5.3.0",

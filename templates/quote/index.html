@@ -1,30 +1,41 @@
 <!DOCTYPE html>
-<html lang="en" data-composition-variables='[{"id":"text","type":"string","default":"Quote text"},{"id":"author","type":"string","default":""}]'>
+<html lang="en" data-composition-variables='[{"id":"text","type":"string","default":"Quote text"},{"id":"author","type":"string","default":""},{"id":"image","type":"string","default":""}]'>
 <head><meta charset="UTF-8"/><style>
+@font-face{font-family:'InterLocal';src:url('fonts/Inter-Regular.ttf') format('truetype');font-display:swap;}
 *{box-sizing:border-box;margin:0;padding:0;}
-body{width:100vw;height:100vh;overflow:hidden;background:#0f172a;color:#f8fafc;font-family:Georgia,serif;}
-.stage{width:100%;height:100%;display:flex;flex-direction:column;justify-content:center;padding:12%;}
-.accent{width:6px;height:180px;background:#fbbf24;position:absolute;left:9%;border-radius:4px;}
-blockquote{font-size:clamp(28px,3.6vw,48px);line-height:1.45;padding-left:36px;}
-cite{margin-top:20px;padding-left:36px;font-size:24px;color:#94a3b8;font-style:normal;font-family:system-ui,sans-serif;}
+body{width:100vw;height:100vh;overflow:hidden;background:#060a12;color:#f8fafc;font-family:Georgia,serif;}
+.stage{position:relative;width:100%;height:100%;display:flex;flex-direction:column;justify-content:center;padding:12%;overflow:hidden;}
+.bg{position:absolute;inset:-4%;background-size:cover;background-position:center;filter:blur(5px) brightness(0.28) saturate(1.1);display:none;}
+.bg.active{display:block;}
+.vignette{position:absolute;inset:0;background:radial-gradient(ellipse at center,rgba(6,10,18,0.22),rgba(4,7,14,0.88));pointer-events:none;}
+.wrap{position:relative;z-index:2;border-left:6px solid #10b981;padding-left:42px;max-width:960px;}
+.mark{font-size:88px;line-height:0.6;color:#10b981;opacity:0.45;margin-bottom:14px;font-family:Georgia,serif;}
+blockquote{font-size:clamp(28px,3.6vw,48px);line-height:1.4;color:#f8fafc;text-shadow:0 4px 20px rgba(0,0,0,0.75);}
+cite{display:block;margin-top:26px;font-size:22px;color:#6ee7b7;font-style:normal;font-family:'InterLocal',system-ui,sans-serif;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;}
 </style></head>
 <body>
 <div class="stage" data-composition-id="quote" data-start="0" data-duration="4" data-width="1280" data-height="720">
-  <div class="accent"></div>
-  <blockquote id="q"></blockquote>
-  <cite id="a"></cite>
+  <div class="bg" id="bg"></div>
+  <div class="vignette"></div>
+  <div class="wrap">
+    <div class="mark">“</div>
+    <blockquote id="q"></blockquote>
+    <cite id="a"></cite>
+  </div>
 </div>
 <script src="vendor/gsap.min.js"></script>
 <script>
 (function(){
   const root=document.querySelector('[data-composition-id]');
+  const dur=parseFloat(root.dataset.duration||'4');
   const vars=(window.__hyperframes&&window.__hyperframes.getVariables())||{};
+  if(vars.image){const bg=document.getElementById('bg');bg.style.backgroundImage=`url("${vars.image}")`;bg.classList.add('active');}
   document.getElementById('q').textContent=vars.text||'';
   document.getElementById('a').textContent=vars.author?('— '+vars.author):'';
   const tl=gsap.timeline({paused:true});
-  tl.fromTo('.accent',{scaleY:0},{scaleY:1,duration:0.5,ease:'power3.out'},0);
-  tl.fromTo('#q',{x:24,opacity:0},{x:0,opacity:1,duration:0.65,ease:'power3.out'},0.15);
-  tl.fromTo('#a',{opacity:0},{opacity:1,duration:0.5},0.45);
+  if(vars.image) tl.fromTo('#bg',{scale:1.0},{scale:1.08,duration:dur,ease:'sine.inOut'},0);
+  tl.fromTo('.wrap',{borderLeftColor:'rgba(16,185,129,0)',opacity:0,x:24},{borderLeftColor:'#10b981',opacity:1,x:0,duration:0.7,ease:'power3.out'},0.1);
+  tl.fromTo('#a',{opacity:0,y:10},{opacity:1,y:0,duration:0.55,ease:'power2.out'},0.5);
   window.__timelines=window.__timelines||{};window.__timelines[root.dataset.compositionId]=tl;
 })();
 </script>

@@ -2,11 +2,15 @@
   "name": "counter",
   "types": ["documentary"],
   "min_duration": 2.5,
-  "max_duration": 12.0,
-  "default_transition": "cut",
+  "max_duration": 14.0,
+  "default_transition": "crossfade",
   "variables": [
-    {"id": "title", "type": "string", "required": true, "default": "Metric", "max_length": 70},
+    {"id": "title", "type": "string", "required": true, "default": "Metric", "max_length": 90},
+    {"id": "subtitle", "type": "string", "required": false, "default": "", "max_length": 140},
+    {"id": "prefix", "type": "string", "required": false, "default": "", "max_length": 10},
     {"id": "value", "type": "number", "required": true, "default": 100},
-    {"id": "suffix", "type": "string", "required": false, "default": "", "max_length": 20}
+    {"id": "suffix", "type": "string", "required": false, "default": "", "max_length": 25},
+    {"id": "accent", "type": "string", "required": false, "default": "amber", "max_length": 20},
+    {"id": "image", "type": "string", "required": false, "default": ""}
   ]
 }
